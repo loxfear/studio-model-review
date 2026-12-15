@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#18282d">
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-visual"><meta name="theme-color" content="#18282d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Studio">
@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='2f2da1f29b0bd1f3'
+ const revision='c6b6c39c42938aa4'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -164,11 +164,19 @@ Esc · Close &nbsp; / &nbsp; Ctrl + Enter · Save note
 </section>
 </aside>
  <style>
+html,body{overflow:hidden;overscroll-behavior:none}
+canvas{display:block;position:fixed;inset:0}
+#tray{overscroll-behavior:contain}
+#tray.typing{box-sizing:border-box;width:min(332px,94vw);top:var(--note-top);max-height:var(--note-height);padding:12px}
+#tray.typing textarea{height:clamp(58px,calc(var(--note-height) - 145px),116px);margin:7px 0}
+#tray.typing p{margin:4px 0}
+#tray.typing button{margin:2px 0}
+
 #tools{display:flex;gap:7px}#tools button,#tray button{background:white;color:#243031;font-weight:600}
 #tools #add,#tray .primary{background:#1b292c;color:white}
 #tools #add.active,.pin{background:#bf441a;color:white}
 #tray{position:fixed;right:3vw;top:14vh;width:min(300px,86vw);max-height:62vh;overflow:auto;background:#fafbf8;padding:16px;border-radius:17px;box-shadow:0 10px 40px #10182026;z-index:5}
-#tray textarea{font:inherit;box-sizing:border-box;width:100%;margin:12px 0;padding:10px;border:1px solid #b1b8b7;border-radius:8px;resize:vertical}
+#tray textarea{font:inherit;font-size:16px;box-sizing:border-box;width:100%;margin:12px 0;padding:10px;border:1px solid #b1b8b7;border-radius:8px;resize:vertical}
 #tray h3{margin:0 0 6px}#tray .row{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border-radius:9px;overflow-wrap:anywhere;white-space:pre-wrap}
 #tray button:hover,#tools button:hover{box-shadow:0 0 0 2px #dd8053}
 #tray p{font-size:12px;color:#516063;line-height:1.55}
@@ -281,7 +289,7 @@ function draw(){
  if(L&&R){L.rotation.y=angles.Doors*Math.PI/180;R.rotation.y=-L.rotation.y}
  renderView()
 }
-window.onresize=()=>{
+function resizeScene(){
  const a=innerWidth/innerHeight,r=fitSpan(a)
  span=r;persp.aspect=a;Object.assign(ortho,{left:-r*a,right:r*a,top:r,bottom:-r})
  renderer.setSize(innerWidth,innerHeight);draw()
@@ -296,6 +304,43 @@ const online=isCar&&location.origin==='http://127.0.0.1:47632',key='studio.'+ass
 const meshes=nodes.filter(o=>o.isMesh),ray=new T.Raycaster()
 const revisionTag=await crypto.subtle.digest('SHA-256',bytes).then(b=>Array.from(new Uint8Array(b).slice(0,8),n=>n.toString(16).padStart(2,'0')).join(''))
 let state={revision:0,notes:[]},armed=false,draft=null,dirty=false,busy=false,timer,down
+// Keyboard animation changes the visible area, not the saved camera framing.
+const viewport=window.visualViewport
+let keyboardWidth=0,settleTimer
+function placeEditor(){
+ if(!keyboardWidth)return
+ const height=Math.min(innerHeight,viewport?.height??innerHeight)
+ const inset=Math.min(48,Math.max(6,height*.04))
+ tray.style.setProperty('--note-top',((viewport?.offsetTop||0)+inset)+'px')
+ tray.style.setProperty('--note-height',Math.max(60,height-2*inset)+'px')
+}
+function startTyping(){
+ if(innerWidth>700&&!navigator.maxTouchPoints)return
+ clearTimeout(settleTimer)
+ keyboardWidth=innerWidth
+ tray.classList.add('typing')
+ placeEditor()
+}
+function finishTyping(){
+ if(!keyboardWidth)return
+ clearTimeout(settleTimer)
+ settleTimer=setTimeout(()=>{
+  keyboardWidth=0
+  tray.classList.remove('typing')
+  window.scrollTo(0,0)
+  resizeScene()
+ },500)
+}
+function resizeViewer(){
+ if(keyboardWidth){
+  placeEditor()
+  if(innerWidth===keyboardWidth)return
+  keyboardWidth=innerWidth
+ }
+ resizeScene()
+}
+viewport?.addEventListener('resize',placeEditor)
+viewport?.addEventListener('scroll',placeEditor)
 function say(msg,stay=false){clearTimeout(timer);hint.textContent=msg;if(!stay)timer=setTimeout(()=>hint.textContent='',2600)}
 function button(text,fn,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;tray.append(b);return b}
 function line(text,tag='p'){const a=document.createElement(tag);a.textContent=text;tray.append(a)}
@@ -305,6 +350,8 @@ function arm(on){
 }
 function close(){
  if(busy||dirty&&!confirm('Discard unsaved changes?'))return false
+ if(tray.contains(document.activeElement))document.activeElement.blur()
+ finishTyping()
  dirty=false;draft=null;tray.hidden=true;arm(false);refresh();return true
 }
 function refresh(){
@@ -367,7 +414,10 @@ function edit(n,fresh=false){
   button(n.done?'Reopen':'Resolve',()=>save(state.notes.map(x=>x===n?{...n,text:field.value.trim()||n.text,done:!n.done}:x)))
   button('Delete',()=>{if(confirm('Delete this note?'))save(state.notes.filter(x=>x!==n))})
  }
- field.focus()
+ field.onfocus=startTyping
+ field.onblur=finishTyping
+ tray.scrollTop=0
+ field.focus({preventScroll:true})
 }
 add.onclick=()=>{const on=!armed;if(close())arm(on)}
 list.onclick=()=>{
@@ -1043,7 +1093,8 @@ if(!isCar){
  }
 }
 get('library').onclick=()=>close()
-window.onresize();refresh()
+window.addEventListener('resize',resizeViewer)
+resizeScene();refresh()
 const preset=version?location.hash.replace('#'+revisions[version]+'-','#'):location.hash
 slider.disabled=!L&&!motions.length
 if(draftStage){get('partCheck').hidden=get('flagView').hidden=true}

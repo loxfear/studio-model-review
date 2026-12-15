@@ -759,21 +759,36 @@ function pair(points){
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}
 }
 function atFinger(p){pointer({clientX:p.x,clientY:p.y})}
+const pivotRing=document.createElement('div')
+pivotRing.style.cssText='position:fixed;pointer-events:none;z-index:3;width:13px;height:13px;border:2px solid white;box-shadow:0 0 0 1px #18252b88,inset 0 0 0 1px #18252b88;border-radius:50%;transform:translate(-50%,-50%)'
+pivotRing.hidden=true
+document.body.append(pivotRing)
+let pairFrame=0
 function beginGrab(wait=0){
+ pivotRing.hidden=true
  const points=[...fingers.values()]
  if(!points.length||points.length>2){hold=null;return}
  const start=points.length===2?pair(points):points[0]
  atFinger(start)
  hold={points,start,anchor:pick()?.point||planePoint(aim),history:[],until:performance.now()+wait,
-  zoom,yaw,pitch,angle:start.angle,rotation:0,turn:false,kind:null}
+  origin:aim.clone(),orientation:camera.quaternion.clone(),zoom,yaw,pitch,angle:start.angle,rotation:0,turn:false,kind:null}
 }
 function panTo(p){
  atFinger(p)
  const projected=planePoint(hold.anchor)
  if(projected)aim.add(hold.anchor.clone().sub(projected))
 }
-function moveGrab(e,settled=false){
+// Process the latest pair together, never a new finger against a stale one.
+function flushPair(){
+ cancelAnimationFrame(pairFrame);pairFrame=0
+ updateGrab()
+}
+function moveGrab(e){
  fingers.set(e.pointerId,fingerPoint(e))
+ if(fingers.size!==2)return updateGrab()
+ if(!pairFrame)pairFrame=requestAnimationFrame(flushPair)
+}
+function updateGrab(){
  if(!hold)return
  const pts=[...fingers.values()],t=performance.now(),a=hold.start
  if(pts.length===1){
@@ -796,16 +811,13 @@ function moveGrab(e,settled=false){
    const lengths=diff.map(([x,y])=>Math.hypot(x,y)),m=Math.max(...lengths)
    const twist=Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))
    if(m<5&&twist<.055)return
-   // Touch points arrive separately. Allow a frame for the second finger of a tilt.
-   if(!settled&&Math.min(...lengths)<3&&m<24){
-    const gesture=hold,point=fingers.get(e.pointerId)
-    requestAnimationFrame(()=>{
-     if(hold===gesture&&!hold.kind&&fingers.get(e.pointerId)===point)moveGrab(e,true)
-    })
-    return
-   }
    const vertical=diff.every(([x,y])=>Math.abs(y)>1.4*Math.abs(x))&&diff[0][1]*diff[1][1]>0
    hold.kind=grabMode&&vertical&&Math.abs(p.d-a.d)<m*.5?'tilt':'pinch'
+  }
+  if(hold.kind==='tilt'&&Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))>.12){
+   // A vertical slide can turn into a twist. Re-anchor without snapping back.
+   beginGrab();hold.kind='pinch'
+   return
   }
   if(hold.kind==='tilt'){
    pitch=T.MathUtils.clamp(hold.pitch+(p.y-a.y)*.0075,-1.57079,1.57079)
@@ -816,10 +828,18 @@ function moveGrab(e,settled=false){
    // A shallow view foreshortens turns. Keep a direct 1:1 twist overhead.
    if(hold.turn)yaw=hold.yaw+hold.rotation*(1+.25*Math.cos(hold.pitch)**2)
    zoom=T.MathUtils.clamp(hold.zoom*p.d/a.d,.28,45)
-   // Keep the original contact under the moving midpoint, even with Inspector open.
-   syncView()
-   panTo(p)
   }
+  // Orbit the original 3D contact, including depth. Scale the camera offset
+  // with the pinch, then solve only the remaining screen-space translation.
+  syncView()
+  const orbit=camera.quaternion.clone().multiply(hold.orientation.clone().invert())
+  aim.copy(hold.origin).sub(hold.anchor).applyQuaternion(orbit)
+   .multiplyScalar(hold.zoom/zoom).add(hold.anchor)
+  syncView()
+  const mid=hold.kind==='tilt'?a:p
+  panTo(mid)
+  pivotRing.hidden=false
+  pivotRing.style.left=mid.x+'px';pivotRing.style.top=mid.y+'px'
  }
  draw()
 }
@@ -844,7 +864,12 @@ function glide(history){
  glideFrame=requestAnimationFrame(tick)
 }
 function releaseGrab(e){
- if(!fingers.delete(e.pointerId))return
+ if(!fingers.has(e.pointerId))return
+ if(pairFrame){
+  if(e.type==='pointerup')flushPair()
+  else{cancelAnimationFrame(pairFrame);pairFrame=0}
+ }
+ fingers.delete(e.pointerId)
  if(!fingers.size&&e.type==='pointerup'&&hold?.kind==='grab')glide(hold.history)
  beginGrab(fingers.size===1?200:0)
 }

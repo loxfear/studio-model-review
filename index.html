@@ -68,6 +68,26 @@ Esc · Close &nbsp; / &nbsp; Ctrl + Enter · Save note
 @media(max-width:699px){#buildPanel{top:auto;bottom:16vh;max-height:30vh;width:calc(92vw - 32px)}}
 @media(max-width:600px){header{gap:4px;top:1vh}header b{display:none}#tools button{padding:7px}}
 </style>
+<style>
+/* Keep horizontal touch gestures clear of the system navigation area. */
+@media(max-width:700px),(pointer:coarse),(max-height:500px){
+ :root{--gesture-gap:max(36px,calc(env(safe-area-inset-bottom,0px) + 16px))}
+ #carBar,#partBar{bottom:var(--gesture-gap)}
+ #carBar input{height:36px;width:clamp(150px,48vw,220px);touch-action:none}
+ #carBar label{padding:2px 14px;white-space:nowrap}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #carBar label{order:-1}
+ #buildPanel{top:auto;bottom:calc(var(--gesture-gap) + 104px);max-height:min(30vh,calc(100vh - 310px));width:calc(92vw - 32px)}
+}
+@media(orientation:landscape) and (max-height:500px),(orientation:landscape) and (pointer:coarse){
+ header{top:6px}
+ #carBar{flex-direction:row;flex-wrap:nowrap;gap:8px}
+ #carBar div{min-width:0;white-space:nowrap;overflow-x:auto;pointer-events:auto}
+ #carBar input{width:clamp(100px,22vw,190px)}
+ #buildPanel{top:96px;bottom:auto;max-height:calc(100vh - var(--gesture-gap) - 190px);width:min(270px,38vw)}
+}
+</style>
 <aside id="buildPanel" hidden aria-label="Inspector">
 <button id="closeBuild" style="float:right" aria-label="Close Inspector">×</button>
 <strong>Inspector</strong>

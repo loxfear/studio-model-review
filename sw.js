@@ -1,14 +1,23 @@
 const scopeURL=self.registration.scope
-const cacheName='studio-review-'+new URL(scopeURL).pathname+'-v1'
+const cacheName='studio-review-'+new URL(scopeURL).pathname+'-2f2da1f29b0bd1f3'
 const root=new URL('./',scopeURL).href
-const assets=['app.webmanifest','studio-180.png','studio-192.png','studio-512.png','studio-maskable.png'].map(path=>new URL(path,root).href)
+const assets=[...["mint.html","mint.png","vela.html","vela.png","civic.html","civic.png"],'app.webmanifest','studio-180.png','studio-192.png','studio-512.png','studio-maskable.png'].map(path=>new URL(path,root).href)
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(cacheName)
- await cache.addAll([root,...assets].map(url=>new Request(url,{cache:'reload'})))
+ await Promise.all([root,...assets].map(async url=>{
+  const response=await fetch(url+'?build=2f2da1f29b0bd1f3',{cache:'no-store'})
+  if(!response.ok)throw Error('Missing asset')
+  if((url===root||url.endsWith('.html'))&&!(await response.clone().text()).includes("const revision='2f2da1f29b0bd1f3'"))throw Error('Stale viewer')
+  await cache.put(url,response)
+ }))
  await self.skipWaiting()
 })()))
-self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ await self.clients.claim()
+ const prefix='studio-review-'+new URL(scopeURL).pathname+'-'
+ for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==cacheName)await caches.delete(key)
+})()))
 
 // The scene, renderer and textures are embedded. Never cache notes or other projects.
 self.addEventListener('fetch',event=>{

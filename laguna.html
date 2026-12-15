@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='c0ce56afb2794221'
+ const revision='bd90395e6f1449ed'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -90,11 +90,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' i
 }
 </style>
 <span id="auditHover" hidden></span><nav id="dock">
-<span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option hidden>Face turns</option><option hidden>Hidden faces</option></select>
+<span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option>Face turns</option><option hidden>Hidden faces</option><option>Zebra ↔</option><option>Zebra ↕</option><option>Flat faces</option><option>Surface review</option></select><span id="surfaceTools" hidden><button id="surfacePrev" aria-label="Previous finding">‹</button><button id="surfaceFocus" title="Focus on candidate"></button><button id="surfaceNext" aria-label="Next finding">›</button></span>
 <select aria-label="Projection" id="projection"><option>Orthographic</option><option>Perspective</option></select>
 <select id="assembly" aria-label="Inspect assembly"><option value="">Whole car</option></select><button id="reset">Frame all</button><button id="touchMode" aria-label="Toggle one-finger grab or orbit">1 finger · Grab</button><button id="help">Controls</button><div id="auditTools" hidden><select id="scope" aria-label="Review category"><option value="review">Still unsighted</option><option value="visible">Seen faces</option><option value="wheels">Wheel states</option><option value="shell">Protected shell</option><option value="all">All flagged faces</option><option value="alone">Parts alone</option><option value="floor">Floor layers</option></select> <span id="auditCount"></span> <select id="context" aria-label="Body display"><option value="ghost">Ghost body</option><option value="solid">Solid body</option><option value="none">Hide body</option></select> <select aria-label="Filter hidden faces by part" id="auditPart"><option value="">All parts</option></select> <select id="pose" aria-label="Wheel position"><option value="0">Wheels fitted</option><option value="13">Turn 13°</option><option value="29">Turn 29°</option><option value="out">Pull wheels out</option></select> <span id="auditLegend"></span></div></nav>
 <section id="guide" hidden>Use the slider to steer, compress the fork or spin either wheel.<br>Grab · Drag to pan, flick to glide. Slide two fingers up or down to tilt.<br>Orbit · Drag to rotate, use two fingers to pan.<br>Both · Pinch to zoom and twist to turn.<br>
-<strong>Inspect the model</strong><br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
+<strong>Inspect the model</strong><br>Zebra · Orbit to sweep reflections. Compare with Flat faces to separate shading from shape. Surface review · Orange shows candidates through the model. Tap the label to focus. Intentional folds can be flagged.<br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
 A · Inspect assembly under pointer &nbsp; / &nbsp; [ ] · Previous or next assembly<br>Drag · Orbit &nbsp; / &nbsp; Shift-drag or middle drag · Pan<br>
 Scroll at pointer · Zoom &nbsp; / &nbsp; Right drag · Dolly<br>
 Double-click or F · Focus under pointer<br>
@@ -458,7 +458,7 @@ el.addEventListener('pointerup',e=>{
  const h=surfaceHit(ray.intersectObjects(visible(),false),e.shiftKey)
  if(!h)return say(auditMode()?'Click a highlighted triangle':'Choose a point on the model',true)
  const o=h.object
- edit({id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(n=>n.number))+1,model:revisionTag,node:nodes.indexOf(o),part:o.name,parent:o.parent.name,triangle:h.faceIndex,local:o.worldToLocal(h.point.clone()).toArray(),world:h.point.toArray(),cursor:[x,y],view:{assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]},text:'',done:false},true)
+ edit({id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(n=>n.number))+1,model:revisionTag,node:nodes.indexOf(o),part:o.name,parent:o.parent.name,triangle:h.faceIndex,local:o.worldToLocal(h.point.clone()).toArray(),world:h.point.toArray(),cursor:[x,y],view:{assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,finding,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]},text:'',done:false},true)
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.target.tagName!=='TEXTAREA'&&e.key==='n'&&!e.ctrlKey&&!e.metaKey)add.click()})
 try{
@@ -496,8 +496,65 @@ const wire=new T.MeshBasicMaterial({wireframe:true,color:0x233440,transparent:tr
 const ink=new T.LineBasicMaterial({color:0x071419,transparent:true,opacity:.63,depthWrite:false})
 const ortho=camera,persp=new T.PerspectiveCamera(42,1,.005,80)
 let span=2.8,ptr=new T.Vector2(),drag=null
+// View-space reflections reveal shading changes independently of paint.
+function stripeMaterial(axis){
+ return new T.ShaderMaterial({
+  side:T.DoubleSide,uniforms:{axis:{value:axis}},
+  vertexShader:`
+   varying vec3 N, P;
+   void main(){
+    N=normalMatrix*normal;
+    P=(modelViewMatrix*vec4(position,1.)).xyz;
+    gl_Position=projectionMatrix*vec4(P,1.);
+   }`,
+  fragmentShader:`
+   varying vec3 N, P;
+   uniform vec3 axis;
+   void main(){
+    vec3 incident=isOrthographic?vec3(0.,0.,-1.):normalize(P);
+    float phase=dot(reflect(incident,normalize(N)),axis)*24.;
+    float width=max(.035,fwidth(phase));
+    float stripe=mix(smoothstep(-width,width,sin(phase)),.5,smoothstep(1.,3.,width));
+    gl_FragColor=vec4(mix(vec3(.012,.024,.034),vec3(.92,.93,.87),stripe),1.);
+    #include <colorspace_fragment>
+   }`
+ })
+}
+const surfaceModes=[stripeMaterial(new T.Vector3(1,0,0)),stripeMaterial(new T.Vector3(0,1,0)),
+ new T.MeshStandardMaterial({color:0xbec5c8,flatShading:true,side:T.DoubleSide,roughness:.65})]
 const grids=new Map()
 const turns=new Map()
+const findings=version?[]:[{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"crossing","triangle":160,"other":210,"world":[-0.146932,0.348488,-0.169275],"fragment":"#surface=0"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"crossing","triangle":160,"other":213,"world":[-0.146932,0.348488,-0.169275],"fragment":"#surface=1"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"crossing","triangle":161,"other":210,"world":[-0.144982,0.347288,-0.170175],"fragment":"#surface=2"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"crossing","triangle":161,"other":213,"world":[-0.144982,0.347288,-0.170175],"fragment":"#surface=3"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":1070,"other":1073,"degrees":179.1,"world":[0.06945,0.294412,-0.8964],"fragment":"#surface=4"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":1073,"other":1095,"degrees":175.59,"world":[0.07035,0.290736,-0.894],"fragment":"#surface=5"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":210,"other":213,"degrees":174.94,"world":[-0.1401,0.36222,-0.16233],"fragment":"#surface=6"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":161,"other":212,"degrees":167.42,"world":[-0.144982,0.347288,-0.170175],"fragment":"#surface=7"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":1075,"other":1093,"degrees":158.12,"world":[0.069742,0.289007,-0.89334],"fragment":"#surface=8"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":213,"other":264,"degrees":154.11,"world":[-0.141232,0.409125,-0.1389],"fragment":"#surface=9"},{"node":55,"part":"Seam return","primitive":0,"kind":"tight-fold","triangle":10,"other":11,"degrees":152.14,"world":[-0.08025,0.28575,-0.894],"fragment":"#surface=10"},{"node":63,"part":"Seam return","primitive":0,"kind":"tight-fold","triangle":10,"other":11,"degrees":152.14,"world":[0.08025,0.28575,-0.894],"fragment":"#surface=11"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":212,"other":213,"degrees":150.12,"world":[-0.140715,0.409163,-0.138075],"fragment":"#surface=12"},{"node":31,"part":"Pressed monocoque","primitive":0,"kind":"tight-fold","triangle":160,"other":161,"degrees":149,"world":[-0.146932,0.348488,-0.169275],"fragment":"#surface=13"},{"node":38,"part":"Upper roll","primitive":0,"kind":"twisted-cell","triangle":102,"other":103,"degrees":125.43,"world":[0.130578,0.707405,-0.029649],"fragment":"#surface=14"},{"node":38,"part":"Upper roll","primitive":0,"kind":"twisted-cell","triangle":0,"other":1,"degrees":80.21,"world":[0.126764,0.707174,-0.025027],"fragment":"#surface=15"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":210,"other":211,"degrees":74.79,"world":[-0.105161,0.2895,-0.8844],"fragment":"#surface=16"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":210,"other":211,"degrees":74.79,"world":[0.105161,0.2895,-0.8844],"fragment":"#surface=17"},{"node":38,"part":"Upper roll","primitive":0,"kind":"twisted-cell","triangle":20,"other":21,"degrees":72.89,"world":[-0.130995,0.707405,-0.030964],"fragment":"#surface=18"},{"node":38,"part":"Upper roll","primitive":0,"kind":"twisted-cell","triangle":18,"other":19,"degrees":64.68,"world":[-0.128471,0.707174,-0.026692],"fragment":"#surface=19"},{"node":49,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":14,"other":15,"degrees":55.76,"world":[-0.148725,0.573975,-0.301913],"fragment":"#surface=20"},{"node":57,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":14,"other":15,"degrees":55.76,"world":[0.148725,0.573975,-0.301913],"fragment":"#surface=21"},{"node":86,"part":"Swept fender","primitive":0,"kind":"twisted-cell","triangle":18,"other":19,"degrees":54.49,"world":[0.05939,0.389512,0.887385],"fragment":"#surface=22"},{"node":87,"part":"Fender lining","primitive":0,"kind":"twisted-cell","triangle":18,"other":19,"degrees":54.46,"world":[-0.055826,0.383663,0.887385],"fragment":"#surface=23"},{"node":49,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":30,"other":31,"degrees":54.3,"world":[-0.085785,0.41175,-0.867142],"fragment":"#surface=24"},{"node":57,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":30,"other":31,"degrees":54.3,"world":[0.085785,0.41175,-0.867142],"fragment":"#surface=25"},{"node":49,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":18,"other":19,"degrees":51.26,"world":[-0.1461,0.591375,-0.4845],"fragment":"#surface=26"},{"node":57,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":18,"other":19,"degrees":51.26,"world":[0.1461,0.591375,-0.4845],"fragment":"#surface=27"},{"node":50,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":30,"other":31,"degrees":46,"world":[-0.088035,0.405,-0.870105],"fragment":"#surface=28"},{"node":58,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":30,"other":31,"degrees":46,"world":[0.088035,0.405,-0.870105],"fragment":"#surface=29"},{"node":3,"part":"Footboard","primitive":0,"kind":"twisted-cell","triangle":100,"other":101,"degrees":44.69,"world":[-0.161581,0.273896,-0.010868],"fragment":"#surface=30"},{"node":10,"part":"Footboard","primitive":0,"kind":"twisted-cell","triangle":100,"other":101,"degrees":44.69,"world":[0.161581,0.273896,-0.010868],"fragment":"#surface=31"},{"node":51,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":60,"other":61,"degrees":40.32,"world":[-0.090906,0.40248,-0.87255],"fragment":"#surface=32"},{"node":59,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":60,"other":61,"degrees":40.32,"world":[0.090906,0.40248,-0.87255],"fragment":"#surface=33"},{"node":86,"part":"Swept fender","primitive":0,"kind":"twisted-cell","triangle":0,"other":1,"degrees":37.81,"world":[-0.05839,0.392437,0.888735],"fragment":"#surface=34"},{"node":87,"part":"Fender lining","primitive":0,"kind":"twisted-cell","triangle":0,"other":1,"degrees":37.36,"world":[0.054887,0.386588,0.888735],"fragment":"#surface=35"},{"node":51,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":62,"other":63,"degrees":32.88,"world":[-0.09414,0.40047,-0.87522],"fragment":"#surface=36"},{"node":59,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":62,"other":63,"degrees":32.88,"world":[0.09414,0.40047,-0.87522],"fragment":"#surface=37"},{"node":38,"part":"Upper roll","primitive":0,"kind":"twisted-cell","triangle":100,"other":101,"degrees":32.01,"world":[0.132253,0.710833,-0.034879],"fragment":"#surface=38"},{"node":4,"part":"Board edge","primitive":0,"kind":"twisted-cell","triangle":2,"other":3,"degrees":28.65,"world":[-0.178545,0.40545,0.3638],"fragment":"#surface=39"},{"node":11,"part":"Board edge","primitive":0,"kind":"twisted-cell","triangle":2,"other":3,"degrees":28.65,"world":[0.178545,0.40545,0.3638],"fragment":"#surface=40"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":32,"other":33,"degrees":28.53,"world":[-0.192608,0.303728,-0.228285],"fragment":"#surface=41"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":32,"other":33,"degrees":28.53,"world":[0.192608,0.303728,-0.228285],"fragment":"#surface=42"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":206,"other":207,"degrees":27.79,"world":[-0.11118,0.44781,-0.83946],"fragment":"#surface=43"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":206,"other":207,"degrees":27.79,"world":[0.11118,0.44781,-0.83946],"fragment":"#surface=44"},{"node":49,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":20,"other":21,"degrees":27.45,"world":[-0.142725,0.5805,-0.599625],"fragment":"#surface=45"},{"node":57,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":20,"other":21,"degrees":27.45,"world":[0.142725,0.5805,-0.599625],"fragment":"#surface=46"},{"node":18,"part":"Ivory sweep","primitive":0,"kind":"twisted-cell","triangle":12,"other":13,"degrees":26.98,"world":[-0.184632,0.543,0.509228],"fragment":"#surface=47"},{"node":25,"part":"Ivory sweep","primitive":0,"kind":"twisted-cell","triangle":12,"other":13,"degrees":26.98,"world":[0.184632,0.543,0.509228],"fragment":"#surface=48"},{"node":49,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":28,"other":29,"degrees":26.62,"world":[-0.09873,0.459375,-0.836903],"fragment":"#surface=49"},{"node":57,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":28,"other":29,"degrees":26.62,"world":[0.09873,0.459375,-0.836903],"fragment":"#surface=50"},{"node":99,"part":"Fluted glass","primitive":0,"kind":"twisted-cell","triangle":10,"other":11,"degrees":26.55,"world":[0.050996,0.87305,0.5364],"fragment":"#surface=51"},{"node":99,"part":"Fluted glass","primitive":0,"kind":"twisted-cell","triangle":60,"other":61,"degrees":26.55,"world":[-0.048046,0.96909,0.537928],"fragment":"#surface=52"},{"node":51,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":52,"other":53,"degrees":26,"world":[-0.12564,0.49074,-0.80493],"fragment":"#surface=53"},{"node":59,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":52,"other":53,"degrees":26,"world":[0.12564,0.49074,-0.80493],"fragment":"#surface=54"},{"node":51,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":58,"other":59,"degrees":25.72,"world":[-0.11649,0.45309,-0.84924],"fragment":"#surface=55"},{"node":59,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":58,"other":59,"degrees":25.72,"world":[0.11649,0.45309,-0.84924],"fragment":"#surface=56"},{"node":7,"part":"Runner end","primitive":0,"kind":"twisted-cell","triangle":2,"other":3,"degrees":24.97,"world":[-0.15918,0.270644,-0.012865],"fragment":"#surface=57"},{"node":14,"part":"Runner end","primitive":0,"kind":"twisted-cell","triangle":2,"other":3,"degrees":24.97,"world":[0.15918,0.270644,-0.012865],"fragment":"#surface=58"},{"node":50,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":28,"other":29,"degrees":24.93,"world":[-0.102195,0.458625,-0.837548],"fragment":"#surface=59"},{"node":58,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":28,"other":29,"degrees":24.93,"world":[0.102195,0.458625,-0.837548],"fragment":"#surface=60"},{"node":53,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":22,"other":23,"degrees":24.54,"world":[-0.199733,0.285778,-0.231395],"fragment":"#surface=61"},{"node":61,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":22,"other":23,"degrees":24.54,"world":[0.199733,0.285778,-0.231395],"fragment":"#surface=62"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":10,"other":11,"degrees":23.58,"world":[-0.158625,0.38775,-0.162375],"fragment":"#surface=63"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":10,"other":11,"degrees":23.58,"world":[0.158625,0.38775,-0.162375],"fragment":"#surface=64"},{"node":50,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":14,"other":15,"degrees":23.54,"world":[-0.152175,0.572925,-0.301613],"fragment":"#surface=65"},{"node":58,"part":"Cover seam","primitive":0,"kind":"twisted-cell","triangle":14,"other":15,"degrees":23.54,"world":[0.152175,0.572925,-0.301613],"fragment":"#surface=66"},{"node":51,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":56,"other":57,"degrees":22.7,"world":[-0.10818,0.45681,-0.84171],"fragment":"#surface=67"},{"node":59,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":56,"other":57,"degrees":22.7,"world":[0.10818,0.45681,-0.84171],"fragment":"#surface=68"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":220,"other":221,"degrees":22.38,"world":[-0.091056,0.39948,-0.86235],"fragment":"#surface=69"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":220,"other":221,"degrees":22.38,"world":[0.091056,0.39948,-0.86235],"fragment":"#surface=70"},{"node":3,"part":"Footboard","primitive":0,"kind":"twisted-cell","triangle":92,"other":93,"degrees":21.89,"world":[-0.159349,0.274676,0.019329],"fragment":"#surface=71"},{"node":10,"part":"Footboard","primitive":0,"kind":"twisted-cell","triangle":92,"other":93,"degrees":21.89,"world":[0.159349,0.274676,0.019329],"fragment":"#surface=72"},{"node":51,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":54,"other":55,"degrees":21.74,"world":[-0.1404,0.4809,-0.81144],"fragment":"#surface=73"},{"node":59,"part":"Engine cowl","primitive":0,"kind":"twisted-cell","triangle":54,"other":55,"degrees":21.74,"world":[0.1404,0.4809,-0.81144],"fragment":"#surface=74"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":208,"other":209,"degrees":21.24,"world":[-0.10089,0.45534,-0.83754],"fragment":"#surface=75"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":208,"other":209,"degrees":21.24,"world":[0.10089,0.45534,-0.83754],"fragment":"#surface=76"},{"node":48,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":46,"other":47,"degrees":20.77,"world":[-0.203341,0.316506,-0.241429],"fragment":"#surface=77"},{"node":56,"part":"Inner pressing","primitive":0,"kind":"twisted-cell","triangle":46,"other":47,"degrees":20.77,"world":[0.203341,0.316506,-0.241429],"fragment":"#surface=78"},{"node":38,"part":"Upper roll","primitive":0,"kind":"twisted-cell","triangle":2,"other":3,"degrees":20.39,"world":[0.115864,0.709871,-0.017138],"fragment":"#surface=79"},{"node":19,"part":"Leg shield","primitive":0,"kind":"twisted-cell","triangle":74,"other":75,"degrees":20.15,"world":[-0.218369,0.543,0.470888],"fragment":"#surface=80"},{"node":26,"part":"Leg shield","primitive":0,"kind":"twisted-cell","triangle":74,"other":75,"degrees":20.15,"world":[0.218369,0.543,0.470888],"fragment":"#surface=81"}]
+let finding=0,marker
+function showFinding(focus=false){
+ const active=mode.selectedIndex===11
+ get('surfaceTools').hidden=!active
+ if(marker){marker.removeFromParent();marker.geometry.dispose();marker.material.dispose();marker=null}
+ if(!active)return
+ const f=findings[finding],label=get('surfaceFocus')
+ for(const id of ['surfacePrev','surfaceNext'])get(id).hidden=!f
+ if(!f){label.textContent=version?'Review in Finished':'No candidates in checked faces';return}
+ const m=nodes[f.node],g=m.geometry,points=[]
+ label.textContent=(finding+1)+'/'+findings.length+' · '+m.name+' · '+f.kind+(f.degrees?' '+Math.round(f.degrees)+'°':'')
+ for(const id of [f.triangle,f.other])if(id!=null)for(let k=id*3;k<id*3+3;k++)
+  points.push(new T.Vector3().fromBufferAttribute(g.attributes.position,g.index?g.index.getX(k):k))
+ marker=new T.Mesh(new T.BufferGeometry().setFromPoints(points),new T.MeshBasicMaterial({color:0xff5500,side:T.DoubleSide,transparent:true,opacity:.87,depthTest:false,depthWrite:false}))
+ marker.renderOrder=990;marker.raycast=()=>{};m.add(marker)
+ if(focus){
+  m.updateWorldMatrix(true,false)
+  const box=new T.Box3().setFromObject(marker)
+  box.getCenter(aim)
+  zoom=T.MathUtils.clamp(span/Math.max(.09,box.getSize(new T.Vector3()).length()*2),1,24)
+ }
+}
+function stepFinding(delta){
+ if(!findings.length)return
+ finding=(finding+delta+findings.length)%findings.length
+ reveal();showFinding(true);draw()
+}
+get('surfacePrev').onclick=()=>stepFinding(-1)
+get('surfaceNext').onclick=()=>stepFinding(1)
+get('surfaceFocus').onclick=()=>stepFinding(0)
 const filter=get('auditPart'),context=get('context'),scope=get('scope'),pose=get('pose')
 const auditMode=()=>mode.selectedIndex===7
 const hoverLabel=get('auditHover')
@@ -784,7 +841,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeBuild()})
 function display(){
  if((draftStage||!isCar)&&mode.selectedIndex===7)mode.selectedIndex=0
  if(mode.selectedIndex>=6)closeBuild()
- auditDisplay()
+ auditDisplay();showFinding()
  get('partCheck').textContent=auditMode()?'Shaded':'Check faces'
  const heat=mode.selectedIndex===6
  get('turnKey').hidden=!heat
@@ -827,7 +884,7 @@ function display(){
   if(wires.has(m))wires.get(m).visible=overlay
   const mat=shaded.get(m)
   mat.polygonOffset=overlay||showGrid;mat.polygonOffsetFactor=1;mat.polygonOffsetUnits=1
-  paper.polygonOffset=true;paper.polygonOffsetFactor=1;paper.polygonOffsetUnits=1; m.material=auditMode()?(context.value==='solid'?(mat.transparent?mat:clay):ghost):only?wire:(mode.selectedIndex===2||heat)?paper:mode.selectedIndex===3&&!mat.transparent?clay:mat
+  paper.polygonOffset=true;paper.polygonOffsetFactor=1;paper.polygonOffsetUnits=1; m.material=mode.selectedIndex===11?clay:mode.selectedIndex>=8?surfaceModes[mode.selectedIndex-8]:auditMode()?(context.value==='solid'?(mat.transparent?mat:clay):ghost):only?wire:(mode.selectedIndex===2||heat)?paper:mode.selectedIndex===3&&!mat.transparent?clay:mat
  }
  draw()
 }
@@ -854,7 +911,7 @@ function syncView(){
 }
 function renderView(){
  syncView()
- ground.visible=pitch>=0&&![2,4,7].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
+ ground.visible=pitch>=0&&![2,4,7,8,9,10,11].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
  if(auditMode()){
   let count=0
   for(const [m,set] of auditSets)if(m.visible&&selectedPart(m))count+=set.size
@@ -883,7 +940,7 @@ function inspect(key,skip=false){
 }
 function reveal(){closeBuild();selector.value='';fitted=false;applyPart()}
 function restoreView(v){
- context.value=v.bodyView||'ghost';scope.value=v.scope||'all';pose.value=v.pose||'0';if(lastScope!==scope.value)prepareAudit()
+ finding=findings[v.finding]?v.finding:0;context.value=v.bodyView||'ghost';scope.value=v.scope||'all';pose.value=v.pose||'0';if(lastScope!==scope.value)prepareAudit()
  filter.value=v.auditPart||"";reveal();projection.selectedIndex=v.projection||0;mode.selectedIndex=v.mode||0
  if(groupsByName.has(v.assembly)){selector.value=v.assembly;fitted=!!v.fitted;applyPart()}
  for(const index of v.hidden||[])if(nodes[index])nodes[index].visible=false
@@ -1175,7 +1232,9 @@ if(!draftStage&&['#audit','#floor','#flags','#wheels','#exposed'].includes(prese
  scope.onchange()
 }
 if(preset.startsWith('#part-'))selectPart(decodeURIComponent(preset.slice(6)))
+if(preset.startsWith('#surface')){mode.selectedIndex=11;display();stepFinding(Math.abs(parseInt(preset.split('=')[1],10)||0))}
 if(preset==='#quads'){mode.selectedIndex=5;display()}
+if(['#zebra','#zebra-y','#flat'].includes(preset)){mode.selectedIndex=8+['#zebra','#zebra-y','#flat'].indexOf(preset);display()}
 if(preset==='#turns'){mode.selectedIndex=6;display()}
 if(preset==='#wire'){mode.selectedIndex=2;display()}
 if(isCar&&['#hood','#trunk','#bays'].includes(preset)&&motions.length){

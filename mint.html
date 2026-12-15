@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='c0ce56afb2794221'
+ const revision='bd90395e6f1449ed'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -90,11 +90,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' i
 }
 </style>
 <span id="auditHover" hidden></span><nav id="dock">
-<span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option hidden>Face turns</option><option hidden>Hidden faces</option></select>
+<span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option>Face turns</option><option hidden>Hidden faces</option><option>Zebra ↔</option><option>Zebra ↕</option><option>Flat faces</option><option>Surface review</option></select><span id="surfaceTools" hidden><button id="surfacePrev" aria-label="Previous finding">‹</button><button id="surfaceFocus" title="Focus on candidate"></button><button id="surfaceNext" aria-label="Next finding">›</button></span>
 <select aria-label="Projection" id="projection"><option>Orthographic</option><option>Perspective</option></select>
 <select id="assembly" aria-label="Inspect assembly"><option value="">Whole car</option></select><button id="reset">Frame all</button><button id="touchMode" aria-label="Toggle one-finger grab or orbit">1 finger · Grab</button><button id="help">Controls</button><div id="auditTools" hidden><select id="scope" aria-label="Review category"><option value="review">Still unsighted</option><option value="visible">Seen faces</option><option value="wheels">Wheel states</option><option value="shell">Protected shell</option><option value="all">All flagged faces</option><option value="alone">Parts alone</option><option value="floor">Floor layers</option></select> <span id="auditCount"></span> <select id="context" aria-label="Body display"><option value="ghost">Ghost body</option><option value="solid">Solid body</option><option value="none">Hide body</option></select> <select aria-label="Filter hidden faces by part" id="auditPart"><option value="">All parts</option></select> <select id="pose" aria-label="Wheel position"><option value="0">Wheels fitted</option><option value="13">Turn 13°</option><option value="29">Turn 29°</option><option value="out">Pull wheels out</option></select> <span id="auditLegend"></span></div></nav>
 <section id="guide" hidden>Open the door, freezer or crisper with the slider. The outer door opens automatically for clearance.<br>Grab · Drag to pan, flick to glide. Slide two fingers up or down to tilt.<br>Orbit · Drag to rotate, use two fingers to pan.<br>Both · Pinch to zoom and twist to turn.<br>
-<strong>Inspect the model</strong><br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
+<strong>Inspect the model</strong><br>Zebra · Orbit to sweep reflections. Compare with Flat faces to separate shading from shape. Surface review · Orange shows candidates through the model. Tap the label to focus. Intentional folds can be flagged.<br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
 A · Inspect assembly under pointer &nbsp; / &nbsp; [ ] · Previous or next assembly<br>Drag · Orbit &nbsp; / &nbsp; Shift-drag or middle drag · Pan<br>
 Scroll at pointer · Zoom &nbsp; / &nbsp; Right drag · Dolly<br>
 Double-click or F · Focus under pointer<br>
@@ -458,7 +458,7 @@ el.addEventListener('pointerup',e=>{
  const h=surfaceHit(ray.intersectObjects(visible(),false),e.shiftKey)
  if(!h)return say(auditMode()?'Click a highlighted triangle':'Choose a point on the model',true)
  const o=h.object
- edit({id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(n=>n.number))+1,model:revisionTag,node:nodes.indexOf(o),part:o.name,parent:o.parent.name,triangle:h.faceIndex,local:o.worldToLocal(h.point.clone()).toArray(),world:h.point.toArray(),cursor:[x,y],view:{assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]},text:'',done:false},true)
+ edit({id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(n=>n.number))+1,model:revisionTag,node:nodes.indexOf(o),part:o.name,parent:o.parent.name,triangle:h.faceIndex,local:o.worldToLocal(h.point.clone()).toArray(),world:h.point.toArray(),cursor:[x,y],view:{assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,finding,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]},text:'',done:false},true)
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.target.tagName!=='TEXTAREA'&&e.key==='n'&&!e.ctrlKey&&!e.metaKey)add.click()})
 try{
@@ -496,8 +496,65 @@ const wire=new T.MeshBasicMaterial({wireframe:true,color:0x233440,transparent:tr
 const ink=new T.LineBasicMaterial({color:0x071419,transparent:true,opacity:.63,depthWrite:false})
 const ortho=camera,persp=new T.PerspectiveCamera(42,1,.005,80)
 let span=2.8,ptr=new T.Vector2(),drag=null
+// View-space reflections reveal shading changes independently of paint.
+function stripeMaterial(axis){
+ return new T.ShaderMaterial({
+  side:T.DoubleSide,uniforms:{axis:{value:axis}},
+  vertexShader:`
+   varying vec3 N, P;
+   void main(){
+    N=normalMatrix*normal;
+    P=(modelViewMatrix*vec4(position,1.)).xyz;
+    gl_Position=projectionMatrix*vec4(P,1.);
+   }`,
+  fragmentShader:`
+   varying vec3 N, P;
+   uniform vec3 axis;
+   void main(){
+    vec3 incident=isOrthographic?vec3(0.,0.,-1.):normalize(P);
+    float phase=dot(reflect(incident,normalize(N)),axis)*24.;
+    float width=max(.035,fwidth(phase));
+    float stripe=mix(smoothstep(-width,width,sin(phase)),.5,smoothstep(1.,3.,width));
+    gl_FragColor=vec4(mix(vec3(.012,.024,.034),vec3(.92,.93,.87),stripe),1.);
+    #include <colorspace_fragment>
+   }`
+ })
+}
+const surfaceModes=[stripeMaterial(new T.Vector3(1,0,0)),stripeMaterial(new T.Vector3(0,1,0)),
+ new T.MeshStandardMaterial({color:0xbec5c8,flatShading:true,side:T.DoubleSide,roughness:.65})]
 const grids=new Map()
 const turns=new Map()
+const findings=version?[]:[]
+let finding=0,marker
+function showFinding(focus=false){
+ const active=mode.selectedIndex===11
+ get('surfaceTools').hidden=!active
+ if(marker){marker.removeFromParent();marker.geometry.dispose();marker.material.dispose();marker=null}
+ if(!active)return
+ const f=findings[finding],label=get('surfaceFocus')
+ for(const id of ['surfacePrev','surfaceNext'])get(id).hidden=!f
+ if(!f){label.textContent=version?'Review in Finished':'No candidates in checked faces';return}
+ const m=nodes[f.node],g=m.geometry,points=[]
+ label.textContent=(finding+1)+'/'+findings.length+' · '+m.name+' · '+f.kind+(f.degrees?' '+Math.round(f.degrees)+'°':'')
+ for(const id of [f.triangle,f.other])if(id!=null)for(let k=id*3;k<id*3+3;k++)
+  points.push(new T.Vector3().fromBufferAttribute(g.attributes.position,g.index?g.index.getX(k):k))
+ marker=new T.Mesh(new T.BufferGeometry().setFromPoints(points),new T.MeshBasicMaterial({color:0xff5500,side:T.DoubleSide,transparent:true,opacity:.87,depthTest:false,depthWrite:false}))
+ marker.renderOrder=990;marker.raycast=()=>{};m.add(marker)
+ if(focus){
+  m.updateWorldMatrix(true,false)
+  const box=new T.Box3().setFromObject(marker)
+  box.getCenter(aim)
+  zoom=T.MathUtils.clamp(span/Math.max(.09,box.getSize(new T.Vector3()).length()*2),1,24)
+ }
+}
+function stepFinding(delta){
+ if(!findings.length)return
+ finding=(finding+delta+findings.length)%findings.length
+ reveal();showFinding(true);draw()
+}
+get('surfacePrev').onclick=()=>stepFinding(-1)
+get('surfaceNext').onclick=()=>stepFinding(1)
+get('surfaceFocus').onclick=()=>stepFinding(0)
 const filter=get('auditPart'),context=get('context'),scope=get('scope'),pose=get('pose')
 const auditMode=()=>mode.selectedIndex===7
 const hoverLabel=get('auditHover')
@@ -784,7 +841,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeBuild()})
 function display(){
  if((draftStage||!isCar)&&mode.selectedIndex===7)mode.selectedIndex=0
  if(mode.selectedIndex>=6)closeBuild()
- auditDisplay()
+ auditDisplay();showFinding()
  get('partCheck').textContent=auditMode()?'Shaded':'Check faces'
  const heat=mode.selectedIndex===6
  get('turnKey').hidden=!heat
@@ -827,7 +884,7 @@ function display(){
   if(wires.has(m))wires.get(m).visible=overlay
   const mat=shaded.get(m)
   mat.polygonOffset=overlay||showGrid;mat.polygonOffsetFactor=1;mat.polygonOffsetUnits=1
-  paper.polygonOffset=true;paper.polygonOffsetFactor=1;paper.polygonOffsetUnits=1; m.material=auditMode()?(context.value==='solid'?(mat.transparent?mat:clay):ghost):only?wire:(mode.selectedIndex===2||heat)?paper:mode.selectedIndex===3&&!mat.transparent?clay:mat
+  paper.polygonOffset=true;paper.polygonOffsetFactor=1;paper.polygonOffsetUnits=1; m.material=mode.selectedIndex===11?clay:mode.selectedIndex>=8?surfaceModes[mode.selectedIndex-8]:auditMode()?(context.value==='solid'?(mat.transparent?mat:clay):ghost):only?wire:(mode.selectedIndex===2||heat)?paper:mode.selectedIndex===3&&!mat.transparent?clay:mat
  }
  draw()
 }
@@ -854,7 +911,7 @@ function syncView(){
 }
 function renderView(){
  syncView()
- ground.visible=pitch>=0&&![2,4,7].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
+ ground.visible=pitch>=0&&![2,4,7,8,9,10,11].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
  if(auditMode()){
   let count=0
   for(const [m,set] of auditSets)if(m.visible&&selectedPart(m))count+=set.size
@@ -883,7 +940,7 @@ function inspect(key,skip=false){
 }
 function reveal(){closeBuild();selector.value='';fitted=false;applyPart()}
 function restoreView(v){
- context.value=v.bodyView||'ghost';scope.value=v.scope||'all';pose.value=v.pose||'0';if(lastScope!==scope.value)prepareAudit()
+ finding=findings[v.finding]?v.finding:0;context.value=v.bodyView||'ghost';scope.value=v.scope||'all';pose.value=v.pose||'0';if(lastScope!==scope.value)prepareAudit()
  filter.value=v.auditPart||"";reveal();projection.selectedIndex=v.projection||0;mode.selectedIndex=v.mode||0
  if(groupsByName.has(v.assembly)){selector.value=v.assembly;fitted=!!v.fitted;applyPart()}
  for(const index of v.hidden||[])if(nodes[index])nodes[index].visible=false
@@ -1125,7 +1182,9 @@ if(!draftStage&&['#audit','#floor','#flags','#wheels','#exposed'].includes(prese
  scope.onchange()
 }
 if(preset.startsWith('#part-'))selectPart(decodeURIComponent(preset.slice(6)))
+if(preset.startsWith('#surface')){mode.selectedIndex=11;display();stepFinding(Math.abs(parseInt(preset.split('=')[1],10)||0))}
 if(preset==='#quads'){mode.selectedIndex=5;display()}
+if(['#zebra','#zebra-y','#flat'].includes(preset)){mode.selectedIndex=8+['#zebra','#zebra-y','#flat'].indexOf(preset);display()}
 if(preset==='#turns'){mode.selectedIndex=6;display()}
 if(preset==='#wire'){mode.selectedIndex=2;display()}
 if(isCar&&['#hood','#trunk','#bays'].includes(preset)&&motions.length){

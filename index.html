@@ -772,7 +772,7 @@ function panTo(p){
  const projected=planePoint(hold.anchor)
  if(projected)aim.add(hold.anchor.clone().sub(projected))
 }
-function moveGrab(e){
+function moveGrab(e,settled=false){
  fingers.set(e.pointerId,fingerPoint(e))
  if(!hold)return
  const pts=[...fingers.values()],t=performance.now(),a=hold.start
@@ -786,25 +786,35 @@ function moveGrab(e){
    hold.history.push({t,x:p.x,y:p.y,center:aim.clone()})
    while(t-hold.history[0].t>100)hold.history.shift()
   }else{
-   yaw=hold.yaw-dx*.008
-   pitch=T.MathUtils.clamp(hold.pitch+dy*.008,-1.57079,1.57079)
+   yaw=hold.yaw-dx*.010
+   pitch=T.MathUtils.clamp(hold.pitch+dy*.010,-1.57079,1.57079)
   }
  }else{
   const p=pair(pts)
   if(!hold.kind){
    const diff=pts.map((v,i)=>[v.x-hold.points[i].x,v.y-hold.points[i].y])
    const lengths=diff.map(([x,y])=>Math.hypot(x,y)),m=Math.max(...lengths)
-   if(m<10||(Math.min(...lengths)<6&&m<30))return
+   const twist=Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))
+   if(m<5&&twist<.055)return
+   // Touch points arrive separately. Allow a frame for the second finger of a tilt.
+   if(!settled&&Math.min(...lengths)<3&&m<24){
+    const gesture=hold,point=fingers.get(e.pointerId)
+    requestAnimationFrame(()=>{
+     if(hold===gesture&&!hold.kind&&fingers.get(e.pointerId)===point)moveGrab(e,true)
+    })
+    return
+   }
    const vertical=diff.every(([x,y])=>Math.abs(y)>1.4*Math.abs(x))&&diff[0][1]*diff[1][1]>0
    hold.kind=grabMode&&vertical&&Math.abs(p.d-a.d)<m*.5?'tilt':'pinch'
   }
   if(hold.kind==='tilt'){
-   pitch=T.MathUtils.clamp(hold.pitch+(p.y-a.y)*.006,-1.57079,1.57079)
+   pitch=T.MathUtils.clamp(hold.pitch+(p.y-a.y)*.0075,-1.57079,1.57079)
   }else{
    const delta=p.angle-hold.angle
    hold.rotation+=Math.atan2(Math.sin(delta),Math.cos(delta));hold.angle=p.angle
-   if(Math.abs(hold.rotation)>.12)hold.turn=true
-   if(hold.turn)yaw=hold.yaw+hold.rotation
+   if(Math.abs(hold.rotation)>.055)hold.turn=true
+   // A shallow view foreshortens turns. Keep a direct 1:1 twist overhead.
+   if(hold.turn)yaw=hold.yaw+hold.rotation*(1+.25*Math.cos(hold.pitch)**2)
    zoom=T.MathUtils.clamp(hold.zoom*p.d/a.d,.28,45)
    // Keep the original contact under the moving midpoint, even with Inspector open.
    syncView()

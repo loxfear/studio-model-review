@@ -834,17 +834,24 @@ function updateGrab(){
   }
  }else{
   const p=pair(pts)
-  if(!hold.kind){
-   const diff=pts.map((v,i)=>[v.x-hold.points[i].x,v.y-hold.points[i].y])
-   const lengths=diff.map(([x,y])=>Math.hypot(x,y)),m=Math.max(...lengths)
-   const twist=Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))
-   if(m<5&&twist<.055)return
-   const vertical=diff.every(([x,y])=>Math.abs(y)>1.4*Math.abs(x))&&diff[0][1]*diff[1][1]>0
-   hold.kind=grabMode&&vertical&&Math.abs(p.d-a.d)<m*.5?'tilt':'pinch'
-  }
-  if(hold.kind==='tilt'&&Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))>.12){
-   // A vertical slide can turn into a twist. Re-anchor without snapping back.
-   beginGrab();hold.kind='pinch'
+  // Compare shared travel with relative finger motion. Don't commit to
+  // a pinch just because one fingertip started moving a frame earlier.
+  const dx=Math.abs(p.x-a.x),dy=Math.abs(p.y-a.y)
+  const [u,v]=pts.map((q,i)=>({x:q.x-hold.points[i].x,y:q.y-hold.points[i].y}))
+  const relative=Math.hypot(u.x-v.x,u.y-v.y)
+  const twist=Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))
+  if(!hold.kind&&Math.max(dx,dy,relative)<4&&twist<.055)return
+  if(hold.kind!=='tilt'){
+   const together=u.y*v.y>0&&Math.min(Math.abs(u.y),Math.abs(v.y))>=1.5
+   if(grabMode&&!hold.locked&&together&&dy>=3&&dy>dx*.85&&relative<dy*1.6+4){
+    hold.kind='tilt'
+    yaw=hold.yaw;zoom=hold.zoom
+   }else{
+    hold.kind='pinch'
+    if(relative>32||dx>28||Math.abs(hold.rotation)>.4)hold.locked=true
+   }
+  }else if(relative>Math.max(28,dy*1.9)&&twist>.24){
+   beginGrab();hold.kind='pinch';hold.locked=true
    return
   }
   if(hold.kind==='tilt'){

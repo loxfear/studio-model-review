@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='2a4bb6e879964e6c'
+ const revision='afb943a67f675376'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -274,6 +274,7 @@ function restoreAngles(v){
 }
 function syncSlider(){
  const m=activeMotion()
+ slider.min=m?.min??0
  slider.max=m?.travel?100:Math.abs(m?.degrees??68)
  slider.setAttribute('aria-label',m?.travel?'Extension percent':'Opening angle')
  slider.value=angles[joint.value]||0

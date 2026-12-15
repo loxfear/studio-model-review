@@ -5,6 +5,7 @@
 <footer id="partBar" hidden><div><button id="partPrev">‹</button> <button id="partNext">›</button> <span id="directions"></span> <button id="partCheck">Check faces</button><button id="partFrame">Fit part</button> <button id="fitToggle">Show fitted</button> <button id="partExit">Whole car</button></div><span id="partStats"></span></footer>
 <footer id="carBar"><div><button id="front">Front ¾</button> <button id="side">Side</button> <button id="rear">Rear ¾</button> <button id="top">Top</button> <button id="low">Low</button> <button id="wheel">Wheel</button> <button id="join">Pillar</button> <button id="inside">Cabin</button> <button id="driver">Driver</button></div><label>Doors <input id="doors" type="range" min="0" max="68" value="0"></label></footer>
 <style>
+@media (hover:hover) and (not (any-pointer:coarse)){#touchMode{display:none}}
 #dock{position:fixed;left:4vw;top:calc(5vh + 47px);display:flex;gap:4px;flex-wrap:wrap;max-width:92vw;z-index:3}
 #dock select,#dock button{border:1px solid #16262c1a;background:#fffffff5;border-radius:8px;font:600 12px system-ui;color:#203035;padding:7px;cursor:pointer}
 #guide{position:fixed;left:4vw;top:calc(5vh + 95px);background:#fff;border-radius:12px;padding:14px;max-width:80vw;line-height:1.75;z-index:5;box-shadow:0 6px 30px #152b3222}
@@ -37,8 +38,8 @@
 <span id="auditHover" hidden></span><nav id="dock">
 <span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option hidden>Face turns</option><option hidden>Hidden faces</option></select>
 <select aria-label="Projection" id="projection"><option>Orthographic</option><option>Perspective</option></select>
-<select id="assembly" aria-label="Inspect assembly"><option value="">Whole car</option></select><button id="reset">Frame all</button><button id="help">Controls</button><div id="auditTools" hidden><select id="scope" aria-label="Review category"><option value="review">Still unsighted</option><option value="visible">Seen faces</option><option value="wheels">Wheel states</option><option value="shell">Protected shell</option><option value="all">All flagged faces</option><option value="alone">Parts alone</option><option value="floor">Floor layers</option></select> <span id="auditCount"></span> <select id="context" aria-label="Body display"><option value="ghost">Ghost body</option><option value="solid">Solid body</option><option value="none">Hide body</option></select> <select aria-label="Filter hidden faces by part" id="auditPart"><option value="">All parts</option></select> <select id="pose" aria-label="Wheel position"><option value="0">Wheels fitted</option><option value="13">Turn 13°</option><option value="29">Turn 29°</option><option value="out">Pull wheels out</option></select> <span id="auditLegend"></span></div></nav>
-<section id="guide" hidden>Touch · Drag to orbit, pinch to zoom, two fingers to pan.<br>
+<select id="assembly" aria-label="Inspect assembly"><option value="">Whole car</option></select><button id="reset">Frame all</button><button id="touchMode" aria-label="Toggle one-finger grab or orbit">1 finger · Grab</button><button id="help">Controls</button><div id="auditTools" hidden><select id="scope" aria-label="Review category"><option value="review">Still unsighted</option><option value="visible">Seen faces</option><option value="wheels">Wheel states</option><option value="shell">Protected shell</option><option value="all">All flagged faces</option><option value="alone">Parts alone</option><option value="floor">Floor layers</option></select> <span id="auditCount"></span> <select id="context" aria-label="Body display"><option value="ghost">Ghost body</option><option value="solid">Solid body</option><option value="none">Hide body</option></select> <select aria-label="Filter hidden faces by part" id="auditPart"><option value="">All parts</option></select> <select id="pose" aria-label="Wheel position"><option value="0">Wheels fitted</option><option value="13">Turn 13°</option><option value="29">Turn 29°</option><option value="out">Pull wheels out</option></select> <span id="auditLegend"></span></div></nav>
+<section id="guide" hidden>Grab · Drag to pan, flick to glide. Slide two fingers up or down to tilt.<br>Orbit · Drag to rotate, use two fingers to pan.<br>Both · Pinch to zoom and twist to turn.<br>
 <strong>Inspect the model</strong><br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
 A · Inspect assembly under pointer &nbsp; / &nbsp; [ ] · Previous or next assembly<br>Drag · Orbit &nbsp; / &nbsp; Shift-drag or middle drag · Pan<br>
 Scroll at pointer · Zoom &nbsp; / &nbsp; Right drag · Dolly<br>
@@ -666,7 +667,7 @@ function pick(skipGlass=false){
  ray.setFromCamera(ptr,camera)
  return surfaceHit(ray.intersectObjects(visible(),false),skipGlass)
 }
-function renderView(){
+function syncView(){
  camera=projection.selectedIndex?persp:ortho
  const d=camera===ortho?8:span/(zoom*Math.tan(21*Math.PI/180))
  camera.position.set(d*Math.sin(yaw)*Math.cos(pitch),d*Math.sin(pitch),d*Math.cos(yaw)*Math.cos(pitch)).add(aim)
@@ -681,6 +682,9 @@ function renderView(){
    .setPosition(narrow?0:-gap,narrow?gap*.64:0,0))
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
  }
+}
+function renderView(){
+ syncView()
  ground.visible=pitch>=0&&![2,4,7].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
  if(auditMode()){
   let count=0
@@ -717,29 +721,115 @@ function restoreView(v){
  yaw=v.yaw;pitch=v.pitch;zoom=v.zoom;if(v.size){const a=v.size[0]/v.size[1];const oldSpan=Math.max(1.64,2.8/a); zoom*=Math.min(span/oldSpan,span*innerWidth/(innerHeight*oldSpan*a))}aim.fromArray(v.aim);slider.value=v.doors;display()
 }
 el.oncontextmenu=e=>e.preventDefault()
-const fingers=new Map()
-function gesture(){
- const [a,b]=[...fingers.values()]
- return {clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+// Touch navigation uses the depth of the picked surface instead of a fixed floor.
+const fingers=new Map(),touchMode=get('touchMode')
+let grabMode=true,hold,glideFrame=0
+try{grabMode=localStorage.getItem('studio.touch')!=='orbit'}catch{}
+function touchLabel(){
+ touchMode.textContent=grabMode?'1 finger · Grab':'1 finger · Orbit'
 }
+touchLabel()
+touchMode.onclick=()=>{
+ grabMode=!grabMode;touchLabel()
+ try{localStorage.setItem('studio.touch',grabMode?'grab':'orbit')}catch{}
+}
+const fingerPoint=e=>({x:e.clientX,y:e.clientY})
+function pair(points){
+ const [a,b]=points
+ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)}
+}
+function atFinger(p){pointer({clientX:p.x,clientY:p.y})}
+function beginGrab(wait=0){
+ const points=[...fingers.values()]
+ if(!points.length||points.length>2){hold=null;return}
+ const start=points.length===2?pair(points):points[0]
+ atFinger(start)
+ hold={points,start,anchor:pick()?.point||planePoint(aim),history:[],until:performance.now()+wait,
+  zoom,yaw,pitch,angle:start.angle,rotation:0,turn:false,kind:null}
+}
+function panTo(p){
+ atFinger(p)
+ const projected=planePoint(hold.anchor)
+ if(projected)aim.add(hold.anchor.clone().sub(projected))
+}
+function moveGrab(e){
+ fingers.set(e.pointerId,fingerPoint(e))
+ if(!hold)return
+ const pts=[...fingers.values()],t=performance.now(),a=hold.start
+ if(pts.length===1){
+  if(t<hold.until){beginGrab(hold.until-t);return}
+  const p=pts[0],dx=p.x-a.x,dy=p.y-a.y
+  if(!hold.kind&&Math.hypot(dx,dy)<5)return
+  hold.kind=grabMode?'grab':'orbit'
+  if(grabMode){
+   panTo(p)
+   hold.history.push({t,x:p.x,y:p.y,center:aim.clone()})
+   while(t-hold.history[0].t>100)hold.history.shift()
+  }else{
+   yaw=hold.yaw-dx*.008
+   pitch=T.MathUtils.clamp(hold.pitch+dy*.008,-1.57079,1.57079)
+  }
+ }else{
+  const p=pair(pts)
+  if(!hold.kind){
+   const diff=pts.map((v,i)=>[v.x-hold.points[i].x,v.y-hold.points[i].y])
+   const lengths=diff.map(([x,y])=>Math.hypot(x,y)),m=Math.max(...lengths)
+   if(m<10||(Math.min(...lengths)<6&&m<30))return
+   const vertical=diff.every(([x,y])=>Math.abs(y)>1.4*Math.abs(x))&&diff[0][1]*diff[1][1]>0
+   hold.kind=grabMode&&vertical&&Math.abs(p.d-a.d)<m*.5?'tilt':'pinch'
+  }
+  if(hold.kind==='tilt'){
+   pitch=T.MathUtils.clamp(hold.pitch+(p.y-a.y)*.006,-1.57079,1.57079)
+  }else{
+   const delta=p.angle-hold.angle
+   hold.rotation+=Math.atan2(Math.sin(delta),Math.cos(delta));hold.angle=p.angle
+   if(Math.abs(hold.rotation)>.12)hold.turn=true
+   if(hold.turn)yaw=hold.yaw+hold.rotation
+   zoom=T.MathUtils.clamp(hold.zoom*p.d/a.d,.28,45)
+   // Keep the original contact under the moving midpoint, even with Inspector open.
+   syncView()
+   panTo(p)
+  }
+ }
+ draw()
+}
+function stopGlide(){cancelAnimationFrame(glideFrame);glideFrame=0}
+window.addEventListener('pointerdown',stopGlide,true)
+window.addEventListener('wheel',stopGlide,true)
+window.addEventListener('keydown',stopGlide,true)
+function glide(history){
+ const a=history[0],b=history.at(-1),now=performance.now()
+ if(!a||b.t-a.t<8||now-b.t>60||armed||draft||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const speed=Math.hypot(b.x-a.x,b.y-a.y)*1000/(b.t-a.t)
+ if(speed<260)return
+ const velocity=b.center.clone().sub(a.center).multiplyScalar(1000/(b.t-a.t))
+ const ease=Math.max(5,speed/(.22*Math.min(innerWidth,innerHeight)))
+ let last=now
+ function tick(t){
+  const dt=Math.max(0,t-last)/1000,left=Math.exp(-dt*ease)
+  last=t
+  aim.addScaledVector(velocity,(1-left)/ease);velocity.multiplyScalar(left);draw()
+  if(speed*Math.exp(-(t-now)*ease/1000)>5)glideFrame=requestAnimationFrame(tick)
+ }
+ glideFrame=requestAnimationFrame(tick)
+}
+function releaseGrab(e){
+ if(!fingers.delete(e.pointerId))return
+ if(!fingers.size&&e.type==='pointerup'&&hold?.kind==='grab')glide(hold.history)
+ beginGrab(fingers.size===1?200:0)
+}
+el.addEventListener('pointerup',releaseGrab)
+el.addEventListener('pointercancel',releaseGrab)
 el.onpointerdown=e=>{
- if(e.pointerType==='touch')fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
  pointer(e);el.setPointerCapture(e.pointerId)
+ if(e.pointerType==='touch'){
+  fingers.set(e.pointerId,fingerPoint(e));beginGrab();return
+ }
  drag={x:e.clientX,y:e.clientY,kind:e.button===2?'zoom':e.shiftKey||e.button===1?'pan':'orbit'}
 }
 el.onpointerleave=()=>hoverLabel.hidden=true
 el.onpointermove=e=>{
- if(fingers.has(e.pointerId)){
-  const prev=fingers.size===2?gesture():null
-  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
-  if(prev){
-   const next=gesture()
-   const unit=2*span/(zoom*innerHeight)
-   aim.add(new T.Vector3((prev.clientX-next.clientX)*unit,(next.clientY-prev.clientY)*unit,0).applyQuaternion(camera.quaternion))
-   pointer(next);dolly(Math.log(next.d/prev.d));return
-  }
-  if(fingers.size>2)return
- }
+ if(fingers.has(e.pointerId))return moveGrab(e)
  hoverLabel.hidden=true
  if(auditMode()&&!drag){
   pointer(e)
@@ -760,11 +850,7 @@ el.onpointermove=e=>{
  }else{yaw-=dx*.008;pitch=T.MathUtils.clamp(pitch+dy*.008,-1.57079,1.57079)}
  draw()
 }
-el.onlostpointercapture=e=>{
- fingers.delete(e.pointerId)
- const finger=fingers.values().next().value
- drag=finger?{...finger,kind:'orbit'}:null
-}
+el.onlostpointercapture=e=>{if(e.pointerType==='touch')releaseGrab(e);else drag=null}
 el.ondblclick=e=>{if(!armed&&!draft){pointer(e);inspect('f',e.shiftKey)}}
 el.onwheel=e=>{e.preventDefault();pointer(e);dolly(-e.deltaY*(e.deltaMode?.04:.0012))}
 mode.onchange=()=>{if(auditMode()&&selector.value){scope.value='alone';filter.value=''}display()};projection.onchange=draw

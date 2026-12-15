@@ -1,4 +1,46 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vela GT II • Studio</title>
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#18282d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studio">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./studio-180.png">
+<link rel="icon" type="image/png" href="./studio-192.png">
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
+ const revision='7001e4cd3ac8f747'
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
+  await navigator.serviceWorker.ready
+  let checking=false
+  async function check(){
+   if(checking||document.hidden||!navigator.onLine)return
+   checking=true
+   try{
+    const response=await fetch('./version.json?check='+Date.now(),{cache:'no-store'})
+    if(!response.ok)return
+    const latest=(await response.json()).revision
+    if(!latest||latest===revision)return
+    const update=await fetch('./index.html?update='+latest,{cache:'no-store'})
+    if(!update.ok||!(await update.clone().text()).includes("const revision='"+latest+"'"))return
+    const cache=await caches.open('studio-review-'+new URL(registration.scope).pathname+'-v1')
+    await cache.put(registration.scope,update)
+    if(document.getElementById('updateStudio'))return
+    const b=document.createElement('button')
+    b.id='updateStudio';b.textContent='Update Studio'
+    b.style.cssText='position:fixed;z-index:4;right:4vw;bottom:calc(145px + env(safe-area-inset-bottom,0px));background:#18282d;color:white;padding:11px 16px'
+    b.onclick=()=>{
+     if(document.querySelector('#tray textarea:not([readonly])')){b.textContent='Finish note first';setTimeout(()=>b.textContent='Update Studio',1800);return}
+     location.reload()
+    }
+    document.body.append(b)
+   }catch{}finally{checking=false}
+  }
+  check()
+  document.addEventListener('visibilitychange',check)
+  window.addEventListener('online',check)
+ }).catch(()=>{})
+}
+</script>
+<title>Vela GT II • Studio</title>
 <style>body{margin:0;background:#e5e6e3;color:#202427;font:14px system-ui}header,footer{position:absolute;left:4vw;right:4vw;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}header{top:5vh}footer{bottom:4vh}b{font:italic 900 29px Arial;letter-spacing:-1px}small{letter-spacing:3px}input{accent-color:#c45622;vertical-align:middle}canvas{touch-action:none;cursor:grab}button{background:#ffffff80;border:0;border-radius:20px;padding:8px 14px;cursor:pointer}label{background:#ffffffd9;padding:7px 12px;border-radius:20px}button:hover{background:white}footer[hidden]{display:none}#partStats{background:#fffe;padding:7px 10px;border-radius:20px;font-size:12px}#partBar button{background:#fffe;margin:1px}#partBar #fitToggle{background:#1b292c;color:white}#partBar{gap:4px}#partBar button:hover{background:#d1dfda}
 </style>
 <header><b>Vela GT II</b><select id="compare" aria-label="Model revision" style="border:0;border-radius:12px;padding:8px;font-weight:600"><option>Rebuilt</option><option>762 review</option><option>Baseline</option><option>Before rebuild</option></select><div id="tools"><button id="inspectBuild" aria-expanded="false">Inspector</button><button id="add">+ Note</button><button id="list">Notes</button></div></header>

@@ -258,14 +258,30 @@ list.onclick=()=>{
  if(!close())return
  tray.style.left='auto';tray.style.right='3vw';tray.hidden=false;tray.replaceChildren()
  line('Review notes','h3')
- line(online?'Saved to Vela-II.notes.json in Studio.':'Browser only. Export the JSON and attach it in chat.')
- if(!state.notes.length)line('Choose + Note, then click the part you want to change.')
- for(const n of state.notes)button((n.done?'✓ ':'')+'#'+n.number+'  '+n.part+'\n'+n.text,()=>edit(n),'row')
- button('Close',close)
+ line(online?'Saved to Vela-II.notes.json in Studio.':'Saved in this browser. Copy all notes and paste them into chat.')
+ const review=JSON.stringify(state,null,2)
+ const manual=document.createElement('textarea')
+ manual.readOnly=true;manual.hidden=true;manual.rows=4
+ manual.setAttribute('aria-label','Review JSON for manual copying')
+ button('Copy notes',async()=>{
+  try{
+   await navigator.clipboard.writeText(review)
+   manual.hidden=true
+   say('Copied '+state.notes.length+' '+(state.notes.length===1?'note':'notes'))
+  }catch{
+   manual.value=review;manual.hidden=false;manual.focus();manual.select()
+   manual.setSelectionRange(0,review.length)
+   say('Use Copy on the selected text')
+  }
+ },'primary').disabled=!state.notes.length
  button('Export JSON',()=>{
   const a=document.createElement('a');a.download='Vela-II.notes.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
- },'primary')
+  a.href=URL.createObjectURL(new Blob([review],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ })
+ button('Close',close)
+ tray.append(manual)
+ if(!state.notes.length)line('Choose + Note, then click the part you want to change.')
+ for(const n of state.notes)button((n.done?'✓ ':'')+'#'+n.number+'  '+n.part+'\n'+n.text,()=>edit(n),'row')
 }
 el.addEventListener('pointerdown',e=>{down=e.isPrimary?[e.clientX,e.clientY]:null})
 el.addEventListener('pointerup',e=>{

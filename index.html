@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='d62bdf4aaaed3f0b'
+ const revision='6748a75bb08a4df4'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -111,7 +111,7 @@ strong{font-weight:620;color:#ad4819}
 <section id="cards" aria-label="Models"></section><p id="empty" role="status" hidden></p>
 </main>
 <script>
-const catalog=[{"id":"laguna","stem":"Laguna","name":"Laguna 64","category":"Vehicles","style":"Mid-century","rev":"02","keywords":"scooter motorbike turquoise retro motorcycle","triangles":9480},{"id":"mint","stem":"Mistral","name":"Mistral 56","category":"Appliances","style":"Mid-century","rev":"01","keywords":"mint refrigerator fridge icebox retro kitchen","triangles":4530},{"id":"vela","stem":"Vela-II","name":"Vela GT II","category":"Vehicles","style":"Retro sport","rev":"03","keywords":"car orange coupe","triangles":13794},{"id":"civic","stem":"Civic-review","name":"Civic 07","category":"Props","style":"City street","rev":"01","keywords":"trash garbage bin dumpster","triangles":4676}]
+const catalog=[{"id":"laguna","stem":"Laguna","name":"Laguna 64","category":"Vehicles","style":"Mid-century","rev":"03","keywords":"scooter motorbike turquoise retro motorcycle","triangles":10488},{"id":"mint","stem":"Mistral","name":"Mistral 56","category":"Appliances","style":"Mid-century","rev":"01","keywords":"mint refrigerator fridge icebox retro kitchen","triangles":4530},{"id":"vela","stem":"Vela-II","name":"Vela GT II","category":"Vehicles","style":"Retro sport","rev":"03","keywords":"car orange coupe","triangles":13794},{"id":"civic","stem":"Civic-review","name":"Civic 07","category":"Props","style":"City street","rev":"01","keywords":"trash garbage bin dumpster","triangles":4676}]
 // Keep the original root-level Vela bookmarks working.
 if(location.hash&&location.hash!=='#library')location.replace('./vela.html'+location.hash)
 const by=id=>document.getElementById(id)

@@ -1,14 +1,14 @@
 const scopeURL=self.registration.scope
-const cacheName='studio-review-'+new URL(scopeURL).pathname+'-afb943a67f675376'
+const cacheName='studio-review-'+new URL(scopeURL).pathname+'-d62bdf4aaaed3f0b'
 const root=new URL('./',scopeURL).href
 const assets=[...["laguna.html","laguna.png","mint.html","mint.png","vela.html","vela.png","civic.html","civic.png"],'app.webmanifest','studio-180.png','studio-192.png','studio-512.png','studio-maskable.png'].map(path=>new URL(path,root).href)
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(cacheName)
  await Promise.all([root,...assets].map(async url=>{
-  const response=await fetch(url+'?build=afb943a67f675376',{cache:'no-store'})
+  const response=await fetch(url+'?build=d62bdf4aaaed3f0b',{cache:'no-store'})
   if(!response.ok)throw Error('Missing asset')
-  if((url===root||url.endsWith('.html'))&&!(await response.clone().text()).includes("const revision='afb943a67f675376'"))throw Error('Stale viewer')
+  if((url===root||url.endsWith('.html'))&&!(await response.clone().text()).includes("const revision='d62bdf4aaaed3f0b'"))throw Error('Stale viewer')
   await cache.put(url,response)
  }))
  await self.skipWaiting()

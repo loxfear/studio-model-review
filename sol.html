@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='fdc44578726b824f'
+ const revision='fed6c9e5171557ab'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -90,11 +90,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' i
 }
 </style>
 <span id="auditHover" hidden></span><nav id="dock">
-<span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option>Face turns</option><option hidden>Hidden faces</option><option>Zebra ↔</option><option>Zebra ↕</option><option>Flat faces</option><option>Surface review</option><option>UV checker</option></select><span id="surfaceTools" hidden><button id="surfacePrev" aria-label="Previous finding">‹</button><button id="surfaceFocus" title="Focus on candidate"></button><button id="surfaceNext" aria-label="Next finding">›</button></span>
+<span hidden id="turnKey" style="background:white;padding:7px;border-radius:6px;font-size:12px">Within each part · <strong style="color:#157895">2–5°</strong> · <strong style="color:#ba6314">5–15°</strong> · <strong style="color:#cb253a">15°+</strong></span><select aria-label="Display mode" id="mode"><option>Shaded</option><option>Shaded + wire</option><option>Wireframe</option><option>Clay</option><option>X-ray wire</option><option>Surface grid</option><option>Face turns</option><option hidden>Hidden faces</option><option>Zebra ↔</option><option>Zebra ↕</option><option>Flat faces</option><option>Surface review</option><option>UV checker</option><option>Wire density</option></select><span id="surfaceTools" hidden><button id="surfacePrev" aria-label="Previous finding">‹</button><button id="surfaceFocus" title="Focus on candidate"></button><button id="surfaceNext" aria-label="Next finding">›</button></span>
 <select aria-label="Projection" id="projection"><option>Orthographic</option><option>Perspective</option></select>
 <select id="assembly" aria-label="Inspect assembly"><option value="">Whole car</option></select><button id="reset">Frame all</button><button id="touchMode" aria-label="Toggle one-finger grab or orbit">1 finger · Grab</button><button id="help">Controls</button><div id="auditTools" hidden><select id="scope" aria-label="Review category"><option value="review">Still unsighted</option><option value="visible">Seen faces</option><option value="wheels">Wheel states</option><option value="shell">Protected shell</option><option value="all">All flagged faces</option><option value="alone">Parts alone</option><option value="floor">Floor layers</option></select> <span id="auditCount"></span> <select id="context" aria-label="Body display"><option value="ghost">Ghost body</option><option value="solid">Solid body</option><option value="none">Hide body</option></select> <select aria-label="Filter hidden faces by part" id="auditPart"><option value="">All parts</option></select> <select id="pose" aria-label="Wheel position"><option value="0">Wheels fitted</option><option value="13">Turn 13°</option><option value="29">Turn 29°</option><option value="out">Pull wheels out</option></select> <span id="auditLegend"></span></div></nav>
 <section id="guide" hidden>Fold the carry handle or move the tuning pointer.<br>Grab · Drag to pan, flick to glide. Slide two fingers up or down to tilt.<br>Orbit · Drag to rotate, use two fingers to pan.<br>Both · Pinch to zoom and twist to turn.<br>
-<strong>Inspect the model</strong><br>UV checker · Packed UVs take priority. Grey indicates missing UVs.<br>Zebra · Orbit to sweep reflections. Compare with Flat faces to separate shading from shape. Surface review · Orange shows candidates through the model. Tap the label to focus. Intentional folds can be flagged.<br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
+<strong>Inspect the model</strong><br>Wire density · Zoom out and orbit. Orange and red show dense visible lines. Check foreshortening and silhouette before simplifying.<br>UV checker · Packed UVs take priority. Grey indicates missing UVs.<br>Zebra · Orbit to sweep reflections. Compare with Flat faces to separate shading from shape. Surface review · Orange shows candidates through the model. Tap the label to focus. Intentional folds can be flagged.<br>Hidden faces · Pink means review only. Solid body shows exposed portions. N pins the closest highlighted face. Floor layers shows the full pan. Use I to isolate its part and U to reveal all.<br>
 A · Inspect assembly under pointer &nbsp; / &nbsp; [ ] · Previous or next assembly<br>Drag · Orbit &nbsp; / &nbsp; Shift-drag or middle drag · Pan<br>
 Scroll at pointer · Zoom &nbsp; / &nbsp; Right drag · Dolly<br>
 Double-click or F · Focus under pointer<br>
@@ -473,6 +473,75 @@ try{
 
 
 
+// A virtual one-pixel wire on the nearest visible triangle. Never add
+// coverage from occluded triangles or count shared edge draws twice.
+export function wireDensity(T,objects,camera,width,height,radius=8){
+ const size=width*height,depth=new Float32Array(size).fill(Infinity)
+ const owner=new Int32Array(size).fill(-1),ink=new Float32Array(size)
+ const vp=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+ objects.forEach((m,index)=>{
+  if(!m.visible)return
+  const transform=new T.Matrix4().multiplyMatrices(vp,m.matrixWorld)
+  const {index:idx,attributes:{position:p}}=m.geometry
+  const points=Array.from({length:p.count},(_,i)=>{
+   const v=new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(transform)
+   return v.set((v.x+1)*width/2,(1-v.y)*height/2,v.z)
+  })
+  for(let i=0;i<(idx?.count??p.count);i+=3){
+   const a=points[idx?idx.getX(i):i],b=points[idx?idx.getX(i+1):i+1],c=points[idx?idx.getX(i+2):i+2]
+   if(Math.min(a.z,b.z,c.z)<-1||Math.max(a.z,b.z,c.z)>1)continue
+   const x0=Math.max(0,Math.floor(Math.min(a.x,b.x,c.x))),x1=Math.min(width-1,Math.floor(Math.max(a.x,b.x,c.x)))
+   const y0=Math.max(0,Math.floor(Math.min(a.y,b.y,c.y))),y1=Math.min(height-1,Math.floor(Math.max(a.y,b.y,c.y)))
+   if(x1<x0||y1<y0)continue
+   const bx=b.x-a.x,by=b.y-a.y,cx=c.x-a.x,cy=c.y-a.y,det=bx*cy-by*cx
+   if(Math.abs(det)<1e-8)continue
+   const h1=Math.abs(det)/Math.hypot(cx,cy),h2=Math.abs(det)/Math.hypot(bx,by),h3=Math.abs(det)/Math.hypot(bx-cx,by-cy)
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const dx=x+.5-a.x,dy=y+.5-a.y,u=(dx*cy-dy*cx)/det,v=(dy*bx-dx*by)/det,w=1-u-v
+    if(Math.min(u,v,w)<-1e-8)continue
+    const k=y*width+x,z=a.z*w+b.z*u+c.z*v
+    if(z>=depth[k])continue
+    depth[k]=z;owner[k]=index
+    ink[k]=Math.max(0,1-Math.min(u*h1,v*h2,w*h3))
+   }
+  }
+ })
+ // Area coverage over a small neighborhood approximates squinting.
+ const stride=width+1,sum=new Float64Array(stride*(height+1)),heat=new Float32Array(size)
+ for(let y=0;y<height;y++){
+  let row=0
+  for(let x=0;x<width;x++){
+   row+=ink[y*width+x]
+   sum[(y+1)*stride+x+1]=sum[y*stride+x+1]+row
+  }
+ }
+ const peaks=new Map(),step=2*radius+1
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const k=y*width+x
+  if(owner[k]<0)continue
+  const l=Math.max(0,x-radius),r=Math.min(width,x+radius+1)
+  const t=Math.max(0,y-radius)*stride,b=Math.min(height,y+radius+1)*stride
+  heat[k]=(sum[b+r]-sum[b+l]-sum[t+r]+sum[t+l])/(step*step)
+  if(heat[k]<.22)continue
+  const id=Math.floor(y/step)*width+Math.floor(x/step)
+  if(!peaks.has(id)||heat[k]>peaks.get(id).score)peaks.set(id,{x,y,score:heat[k]})
+ }
+ const spots=[]
+ for(const peak of [...peaks.values()].sort((a,b)=>b.score-a.score)){
+  if(spots.some(s=>Math.hypot(s.x-peak.x,s.y-peak.y)<step*1.6))continue
+  const counts=new Map()
+  for(let y=Math.max(0,peak.y-radius);y<=Math.min(height-1,peak.y+radius);y++)
+   for(let x=Math.max(0,peak.x-radius);x<=Math.min(width-1,peak.x+radius);x++){
+    const k=y*width+x
+    if(ink[k]>0)counts.set(owner[k],(counts.get(owner[k])||0)+ink[k])
+   }
+  const parts=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id])=>({name:objects[id].name,node:objects[id].userData.node??id}))
+  spots.push({...peak,parts})
+  if(spots.length===8)break
+ }
+ return {heat,spots}
+}
+
 // Geometric face turns, independent of authored shading normals.
 // Use positions to join split UV vertices, but never weld across moving parts.
 function faceTurns(T,g){
@@ -541,6 +610,36 @@ function checker(channel){
  return new T.MeshBasicMaterial({map,side:T.DoubleSide})
 }
 const checkers=[checker(0),checker(1)]
+const densityLayer=document.createElement('canvas')
+densityLayer.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none'
+densityLayer.style.display="none"
+densityLayer.setAttribute('aria-hidden','true')
+el.after(densityLayer)
+let densityTimer,densitySize
+function updateDensity(){
+ clearTimeout(densityTimer)
+ densityLayer.style.display="none"
+ if(mode.selectedIndex!==13){densitySize=null;return}
+ // Recompute after orbit stops so phone gestures never wait on a CPU scan.
+ const paintDensity=()=>{
+  const scale=Math.min(512/Math.min(innerWidth,innerHeight),1280/Math.max(innerWidth,innerHeight))
+  const w=densityLayer.width=Math.min(1280,Math.round(innerWidth*scale))
+  const h=densityLayer.height=Math.min(1280,Math.round(innerHeight*scale))
+  const ctx=densityLayer.getContext('2d'),image=ctx.createImageData(w,h)
+  const {heat}=wireDensity(T,meshes,camera,w,h)
+  for(let i=0;i<heat.length;i++){
+   const weight=Math.min(1,(heat[i]-.24)/.42)
+   if(weight<=0)continue
+   image.data[i*4]=255;image.data[i*4+1]=205-174*weight
+   image.data[i*4+2]=25;image.data[i*4+3]=185*weight
+  }
+  ctx.putImageData(image,0,0)
+  densityLayer.style.display="block"
+ }
+ const size=innerWidth+"x"+innerHeight
+ if(size!==densitySize){densitySize=size;paintDensity()}
+ else densityTimer=setTimeout(paintDensity,125)
+}
 const grids=new Map()
 const turns=new Map()
 const findings=version?[]:[]
@@ -894,7 +993,7 @@ function display(){
   }
   if(grids.has(m))grids.get(m).visible=showGrid
  }
- const overlay=[1,2].includes(mode.selectedIndex),only=mode.selectedIndex===4
+ const overlay=[1,2,13].includes(mode.selectedIndex),only=mode.selectedIndex===4
  for(const m of meshes){
   if(overlay&&!wires.has(m)){
    const edges=new T.LineSegments(new T.WireframeGeometry(m.geometry),ink)
@@ -903,7 +1002,7 @@ function display(){
   if(wires.has(m))wires.get(m).visible=overlay
   const mat=shaded.get(m)
   mat.polygonOffset=overlay||showGrid;mat.polygonOffsetFactor=1;mat.polygonOffsetUnits=1
-  paper.polygonOffset=true;paper.polygonOffsetFactor=1;paper.polygonOffsetUnits=1; m.material=mode.selectedIndex===12?(m.geometry.attributes.uv1?checkers[1]:m.geometry.attributes.uv?checkers[0]:clay):mode.selectedIndex===11?clay:mode.selectedIndex>=8?surfaceModes[mode.selectedIndex-8]:auditMode()?(context.value==='solid'?(mat.transparent?mat:clay):ghost):only?wire:(mode.selectedIndex===2||heat)?paper:mode.selectedIndex===3&&!mat.transparent?clay:mat
+  paper.polygonOffset=true;paper.polygonOffsetFactor=1;paper.polygonOffsetUnits=1; m.material=mode.selectedIndex===13?paper:mode.selectedIndex===12?(m.geometry.attributes.uv1?checkers[1]:m.geometry.attributes.uv?checkers[0]:clay):mode.selectedIndex===11?clay:mode.selectedIndex>=8?surfaceModes[mode.selectedIndex-8]:auditMode()?(context.value==='solid'?(mat.transparent?mat:clay):ghost):only?wire:(mode.selectedIndex===2||heat)?paper:mode.selectedIndex===3&&!mat.transparent?clay:mat
  }
  draw()
 }
@@ -930,13 +1029,13 @@ function syncView(){
 }
 function renderView(){
  syncView()
- ground.visible=pitch>=0&&![2,4,7,8,9,10,11,12].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
+ ground.visible=pitch>=0&&![2,4,7,8,9,10,11,12,13].includes(mode.selectedIndex)&&meshes.every(m=>m.visible)
  if(auditMode()){
   let count=0
   for(const [m,set] of auditSets)if(m.visible&&selectedPart(m))count+=set.size
   get('auditCount').textContent=count+' / '+(scope.value==='floor'?floorPairs.length:auditPairs.length)+' faces'
  }
- renderer.render(scene,camera);positionPins()
+ renderer.render(scene,camera);positionPins();updateDensity()
 }
 function pointer(e){ptr.set(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)}
 function planePoint(point){
@@ -1209,6 +1308,7 @@ if(!draftStage&&['#audit','#floor','#flags','#wheels','#exposed'].includes(prese
 }
 if(preset.startsWith('#part-'))selectPart(decodeURIComponent(preset.slice(6)))
 if(preset.startsWith('#surface')){mode.selectedIndex=11;display();stepFinding(Math.abs(parseInt(preset.split('=')[1],10)||0))}
+if(preset==='#density'){mode.selectedIndex=13;display()}
 if(preset==='#uv'){mode.selectedIndex=12;display()}
 if(preset==='#quads'){mode.selectedIndex=5;display()}
 if(['#zebra','#zebra-y','#flat'].includes(preset)){mode.selectedIndex=8+['#zebra','#zebra-y','#flat'].indexOf(preset);display()}

@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='40735bcc9a6bb0f0'
+ const revision='fdc44578726b824f'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -111,7 +111,7 @@ strong{font-weight:620;color:#ad4819}
 <section id="cards" aria-label="Models"></section><p id="empty" role="status" hidden></p>
 </main>
 <script>
-const catalog=[{"id":"sol","stem":"Sol","name":"Sol 62","category":"Appliances","style":"Mid-century","rev":"01","keywords":"radio portable music receiver","triangles":2802},{"id":"laguna","stem":"Laguna","name":"Laguna 64","category":"Vehicles","style":"Mid-century","rev":"06","keywords":"scooter motorbike turquoise retro motorcycle","triangles":11712},{"id":"study","stem":"Study","name":"Laguna 64 · Cage study","category":"Vehicles","style":"Mid-century","rev":"B1","keywords":"scooter saddle comparison study subdivision","triangles":11348},{"id":"mint","stem":"Mistral","name":"Mistral 56","category":"Appliances","style":"Mid-century","rev":"01","keywords":"mint refrigerator fridge icebox retro kitchen","triangles":4530},{"id":"vela","stem":"Vela-II","name":"Vela GT II","category":"Vehicles","style":"Retro sport","rev":"03","keywords":"car orange coupe","triangles":13794},{"id":"civic","stem":"Civic-review","name":"Civic 07","category":"Props","style":"City street","rev":"01","keywords":"trash garbage bin dumpster","triangles":4676}]
+const catalog=[{"id":"sol","stem":"Sol","name":"Sol 62","category":"Appliances","style":"Mid-century","rev":"02","keywords":"radio portable music receiver","triangles":2494},{"id":"laguna","stem":"Laguna","name":"Laguna 64","category":"Vehicles","style":"Mid-century","rev":"06","keywords":"scooter motorbike turquoise retro motorcycle","triangles":11712},{"id":"study","stem":"Study","name":"Laguna 64 · Cage study","category":"Vehicles","style":"Mid-century","rev":"B1","keywords":"scooter saddle comparison study subdivision","triangles":11348},{"id":"mint","stem":"Mistral","name":"Mistral 56","category":"Appliances","style":"Mid-century","rev":"01","keywords":"mint refrigerator fridge icebox retro kitchen","triangles":4530},{"id":"vela","stem":"Vela-II","name":"Vela GT II","category":"Vehicles","style":"Retro sport","rev":"03","keywords":"car orange coupe","triangles":13794},{"id":"civic","stem":"Civic-review","name":"Civic 07","category":"Props","style":"City street","rev":"01","keywords":"trash garbage bin dumpster","triangles":4676}]
 // Keep the original root-level Vela bookmarks working.
 if(location.hash&&location.hash!=='#library')location.replace('./vela.html'+location.hash)
 const by=id=>document.getElementById(id)

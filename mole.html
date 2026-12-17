@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='680d18e9cd5afd76'
+ const revision='1440c85da3a7d589'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -575,7 +575,7 @@ function close(){
  if(busy||dirty&&!confirm('Discard unsaved changes?'))return false
  if(tray.contains(document.activeElement))document.activeElement.blur()
  finishTyping()
- dirty=false;draft=null;tray.hidden=true;arm(false);refresh();return true
+ delete tray.dataset.list;dirty=false;draft=null;tray.hidden=true;arm(false);refresh();return true
 }
 function refresh(){
  list.textContent='Notes · '+state.notes.length
@@ -665,10 +665,22 @@ add.onclick=()=>{
  button('Draw on view',()=>{close();drawReview()},'primary')
  button('Cancel',close)
 }
+el.addEventListener('pointerdown',()=>{if(tray.dataset.list)close()})
 list.onclick=()=>{
- if(!close())return
+ const showing=tray.dataset.list
+ if(!close()||showing)return
+ tray.dataset.list='open'
  tray.style.left='auto';tray.style.right='3vw';tray.hidden=false;tray.replaceChildren()
- line(snapshot?'Shared review · Read only':'Review notes','h3')
+ const heading=document.createElement('div')
+ heading.style.cssText='position:sticky;top:-16px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fafbf8;margin:-16px -16px 8px;padding:8px 12px 8px 16px;border-bottom:1px solid #18282d22'
+ const title=document.createElement('h3')
+ title.textContent=snapshot?'Shared review · Read only':'Review notes'
+ title.style.margin='0'
+ const dismiss=button('Close',close,'primary')
+ dismiss.style.cssText='min-height:44px;min-width:68px'
+ heading.append(title,dismiss)
+ tray.append(heading)
+ tray.scrollTop=0
  line(snapshot?'Select a note to restore its view.':online?'Saved to Vela-II.notes.json in Studio.':'Saved on this device. Anyone with the review link can read a snapshot of all notes on this model.')
  const review=JSON.stringify(state,null,2)
  const manual=document.createElement('textarea')
@@ -701,7 +713,6 @@ list.onclick=()=>{
   const a=document.createElement('a');a.download=isCar?'Vela-II.notes.json':asset.id+'.notes.json'
   a.href=URL.createObjectURL(new Blob([review],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  })
- button('Close',close)
  tray.append(manual)
  if(!state.notes.length)line('Choose + Note to pin a part or draw on the current view.')
  for(const n of state.notes)button((n.done?'✓ ':'')+'#'+n.number+'  '+n.part+'\n'+n.text,()=>edit(n),'row')

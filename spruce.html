@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='1440c85da3a7d589'
+ const revision='c6ddfb96d416a84b'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -665,7 +665,10 @@ add.onclick=()=>{
  button('Draw on view',()=>{close();drawReview()},'primary')
  button('Cancel',close)
 }
-el.addEventListener('pointerdown',()=>{if(tray.dataset.list)close()})
+// Leave the toggle to its own handler so a tap cannot reopen the list.
+document.addEventListener('click',e=>{
+ if(tray.dataset.list&&!tray.contains(e.target)&&!list.contains(e.target))close()
+},true)
 list.onclick=()=>{
  const showing=tray.dataset.list
  if(!close()||showing)return

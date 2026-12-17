@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='416fec8e24c546fd'
+ const revision='59ac2b420e78841a'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false

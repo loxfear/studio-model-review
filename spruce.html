@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='416fec8e24c546fd'
+ const revision='59ac2b420e78841a'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -370,7 +370,7 @@ function drawReview(original){
  <input type="range" min="1" max="14" value="4" aria-label="Brush width">
  <button class="erase" aria-pressed="false">Eraser</button><button class="undo">Undo</button><button class="redo">Redo</button></div>
  <textarea rows="2" maxlength="4000" placeholder="Optional feedback" aria-label="Drawing feedback"></textarea>
- <div class="bar bottom"><button class="fit">Fit</button><button class="png">Export PNG</button><button class="resolve"></button><button class="delete">Delete</button></div>`
+ <div class="bar bottom"><button class="fit">Fit</button><button class="copyImage" disabled>Copy image</button><button class="png">Export PNG</button><button class="resolve"></button><button class="delete">Delete</button></div>`
  document.body.append(dialog)
  const $=sel=>dialog.querySelector(sel)
  const sheet=$('.sheet'),canvas=$('canvas'),ctx=canvas.getContext('2d'),msg=$('small')
@@ -405,6 +405,7 @@ function drawReview(original){
   $('.save').disabled=!strokes.length||busy
  }
  base.onload=()=>{
+  $('.copyImage').disabled=false
   canvas.width=ink.width=base.width;canvas.height=ink.height=base.height
   pen.scale(base.width/width,base.height/height);paint();place()
  }
@@ -453,6 +454,14 @@ function drawReview(original){
  undo.onclick=()=>{history.push(strokes.pop());changed=true;paint()}
  redo.onclick=()=>{strokes.push(history.pop());changed=true;paint()}
  $('.fit').onclick=()=>{scale=1;tx=ty=0;place()}
+ $('.copyImage').onclick=async()=>{
+  try{
+   // Begin the clipboard write during the tap, even if encoding finishes later.
+   const png=new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error()),'image/png'))
+   await navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+   msg.textContent='Image copied · Paste into chat'
+  }catch{msg.textContent='Image copy unavailable. Use Export PNG and attach the file.'}
+ }
  $('.png').onclick=()=>{
   const link=document.createElement('a')
   link.download=asset.id+'-review-'+n.number+'.png';link.href=canvas.toDataURL();link.click()
@@ -565,6 +574,33 @@ viewport?.addEventListener('scroll',placeEditor)
 function say(msg,stay=false){clearTimeout(timer);hint.textContent=msg;if(!stay)timer=setTimeout(()=>hint.textContent='',2600)}
 function button(text,fn,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;tray.append(b);return b}
 function line(text,tag='p'){const a=document.createElement(tag);a.textContent=text;tray.append(a)}
+// Simplify only the chat copy. Keep the saved render and full paths for export.
+function chatPoints(points){
+ if(points.length<2)return points
+ const keep=new Set([0,points.length-1]),stack=[[0,points.length-1]]
+ while(stack.length){
+  const [a,b]=stack.pop(),[x,y]=points[a],dx=points[b][0]-x,dy=points[b][1]-y
+  let best=1.5**2,index
+  for(let i=a+1;i<b;i++){
+   const u=points[i][0]-x,v=points[i][1]-y
+   const t=Math.max(0,Math.min(1,(u*dx+v*dy)/(dx*dx+dy*dy||1)))
+   const distance=(u-t*dx)**2+(v-t*dy)**2
+   if(distance>best){best=distance;index=i}
+  }
+  if(index!==undefined){
+   keep.add(index)
+   stack.push([a,index],[index,b])
+  }
+ }
+ return [...keep].sort((a,b)=>a-b).map(i=>points[i].map(Math.round))
+}
+function chatReview(){
+ const notes=state.notes.map(n=>n.drawing?{...n,drawing:{
+  coordinates:'pixels from top left of view.size',
+  strokes:n.drawing.strokes.map(s=>({...s,points:chatPoints(s.points)}))
+ }}:n)
+ return JSON.stringify({asset:asset.id,revision:state.revision,notes},(_,v)=>typeof v==='number'?+v.toFixed(5):v)
+}
 function noteView(){return {assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,finding,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]}}
 function arm(on){
  if(snapshot&&on)return
@@ -685,7 +721,8 @@ list.onclick=()=>{
  tray.append(heading)
  tray.scrollTop=0
  line(snapshot?'Select a note to restore its view.':online?'Saved to Vela-II.notes.json in Studio.':'Saved on this device. Anyone with the review link can read a snapshot of all notes on this model.')
- const review=JSON.stringify(state,null,2)
+ const review=chatReview()
+ if(state.notes.some(n=>n.drawing))line('Copy notes includes simplified strokes. Open a drawing to copy its image, or export JSON for the full review.')
  const manual=document.createElement('textarea')
  manual.readOnly=true;manual.hidden=true;manual.rows=4
  manual.setAttribute('aria-label','Review JSON for manual copying')
@@ -714,7 +751,7 @@ list.onclick=()=>{
  },'primary').disabled=!state.notes.length
  button('Export JSON',()=>{
   const a=document.createElement('a');a.download=isCar?'Vela-II.notes.json':asset.id+'.notes.json'
-  a.href=URL.createObjectURL(new Blob([review],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  })
  if(!snapshot&&state.notes.length){
   const clear=button('Clear notes',async()=>{

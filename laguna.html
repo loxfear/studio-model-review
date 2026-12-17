@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='55cd256318d09f64'
+ const revision='54d1b647953d63b9'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -1065,7 +1065,20 @@ function restoreView(v){
  yaw=v.yaw;pitch=v.pitch;zoom=v.zoom;if(v.size){const a=v.size[0]/v.size[1];const oldSpan=fitSpan(a); zoom*=Math.min(span/oldSpan,span*innerWidth/(innerHeight*oldSpan*a))}aim.fromArray(v.aim);restoreAngles(v);display()
 }
 el.oncontextmenu=e=>e.preventDefault()
-// Touch navigation uses the depth of the picked surface instead of a fixed floor.
+// Keep the initial contact fixed for the lifetime of a gesture.
+function touchAnchor(){
+ const hit=pick()
+ if(hit)return hit.point
+ const floor=ground.position.y
+ const {origin,direction}=ray.ray
+ const distance=(floor-origin.y)/direction.y
+ // Near the horizon a floor hit can be kilometers beyond the scene.
+ if(distance>=0&&distance<camera.position.distanceTo(aim)+6*span)
+  return ray.ray.at(distance,new T.Vector3())
+ const fallback=planePoint(aim)||aim.clone()
+ fallback.y=Math.max(floor,fallback.y)
+ return fallback
+}
 const fingers=new Map(),touchMode=get('touchMode')
 let grabMode=true,hold,glideFrame=0
 try{grabMode=localStorage.getItem('studio.touch')!=='orbit'}catch{}
@@ -1094,8 +1107,8 @@ function beginGrab(wait=0){
  if(!points.length||points.length>2){hold=null;return}
  const start=points.length===2?pair(points):points[0]
  atFinger(start)
- hold={points,start,anchor:pick()?.point||planePoint(aim),history:[],until:performance.now()+wait,
-  origin:aim.clone(),orientation:camera.quaternion.clone(),zoom,yaw,pitch,angle:start.angle,rotation:0,turn:false,kind:null}
+ hold={points,start,anchor:touchAnchor(),history:[],until:performance.now()+wait,
+  origin:aim.clone(),orientation:camera.quaternion.clone(),zoom,yaw,pitch,angle:start.angle,rotation:0,kind:null}
 }
 function panTo(p){
  atFinger(p)
@@ -1118,15 +1131,19 @@ function updateGrab(){
  if(pts.length===1){
   if(t<hold.until){beginGrab(hold.until-t);return}
   const p=pts[0],dx=p.x-a.x,dy=p.y-a.y
-  if(!hold.kind&&Math.hypot(dx,dy)<5)return
+  if(!hold.kind){
+   const length=Math.hypot(dx,dy)
+   if(length<5)return
+   if(!grabMode){a.x+=5*dx/length;a.y+=5*dy/length}
+  }
   hold.kind=grabMode?'grab':'orbit'
   if(grabMode){
    panTo(p)
    hold.history.push({t,x:p.x,y:p.y,center:aim.clone()})
    while(t-hold.history[0].t>100)hold.history.shift()
   }else{
-   yaw=hold.yaw-dx*.010
-   pitch=T.MathUtils.clamp(hold.pitch+dy*.010,-1.57079,1.57079)
+   yaw=hold.yaw-(p.x-a.x)*.010
+   pitch=T.MathUtils.clamp(hold.pitch+(p.y-a.y)*.010,-1.57079,1.57079)
   }
  }else{
   const p=pair(pts)
@@ -1139,9 +1156,12 @@ function updateGrab(){
   if(!hold.kind&&Math.max(dx,dy,relative)<4&&twist<.055)return
   if(hold.kind!=='tilt'){
    const together=u.y*v.y>0&&Math.min(Math.abs(u.y),Math.abs(v.y))>=1.5
-   if(grabMode&&!hold.locked&&together&&dy>=3&&dy>dx*.85&&relative<dy*1.6+4){
+   if(grabMode&&!hold.locked&&twist<.055&&together&&dy>=3&&dy>dx*.85&&relative<dy*1.6+4){
+    if(hold.kind==='pinch'){
+     beginGrab();hold.kind='tilt'
+     return
+    }
     hold.kind='tilt'
-    yaw=hold.yaw;zoom=hold.zoom
    }else{
     hold.kind='pinch'
     if(relative>32||dx>28||Math.abs(hold.rotation)>.4)hold.locked=true
@@ -1155,9 +1175,11 @@ function updateGrab(){
   }else{
    const delta=p.angle-hold.angle
    hold.rotation+=Math.atan2(Math.sin(delta),Math.cos(delta));hold.angle=p.angle
-   if(Math.abs(hold.rotation)>.055)hold.turn=true
+   // Subtract the dead zone so crossing it never applies a backlog of rotation.
+   const turn=Math.sign(hold.rotation)*Math.max(0,Math.abs(hold.rotation)-.025)
+   if(turn)hold.locked=true
    // A shallow view foreshortens turns. Keep a direct 1:1 twist overhead.
-   if(hold.turn)yaw=hold.yaw+hold.rotation*(1+.25*Math.cos(hold.pitch)**2)
+   yaw=hold.yaw+turn*(1+.25*Math.cos(hold.pitch)**2)
    zoom=T.MathUtils.clamp(hold.zoom*p.d/a.d,.28,45)
   }
   // Orbit the original 3D contact, including depth. Scale the camera offset
@@ -1204,11 +1226,39 @@ function releaseGrab(e){
  if(!fingers.size&&e.type==='pointerup'&&hold?.kind==='grab')glide(hold.history)
  beginGrab(fingers.size===1?200:0)
 }
-el.addEventListener('pointerup',releaseGrab)
-el.addEventListener('pointercancel',releaseGrab)
+function clearTouches(){
+ cancelAnimationFrame(pairFrame);pairFrame=0
+ fingers.clear();hold=null;pivotRing.hidden=true
+ stopGlide()
+}
+window.addEventListener('pointerup',releaseGrab,true)
+window.addEventListener('pointercancel',releaseGrab,true)
+window.addEventListener('blur',clearTouches)
+window.addEventListener('pagehide',clearTouches)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTouches()})
+// Some mobile browsers lose pointer capture without delivering the final up.
+// Touch identifiers and pointer IDs are unrelated, so reconcile by position.
+function reconcileTouches(e){
+ if(!fingers.size||e.touches.length>=fingers.size)return
+ if(!e.touches.length)return clearTouches()
+ const remaining=new Map(fingers)
+ for(const touch of e.touches){
+  let nearest,dist=Infinity
+  for(const [id,p] of remaining){
+   const d=Math.hypot(p.x-touch.clientX,p.y-touch.clientY)
+   if(d<dist){nearest=id;dist=d}
+  }
+  remaining.delete(nearest)
+ }
+ for(const pointerId of remaining.keys())releaseGrab({pointerId,type:e.type})
+}
+for(const type of ['touchend','touchcancel','touchmove'])
+ window.addEventListener(type,reconcileTouches,{capture:true,passive:true})
 el.onpointerdown=e=>{
- pointer(e);el.setPointerCapture(e.pointerId)
+ pointer(e)
+ try{el.setPointerCapture(e.pointerId)}catch{return}
  if(e.pointerType==='touch'){
+  if(e.isPrimary&&fingers.size)clearTouches()
   fingers.set(e.pointerId,fingerPoint(e));beginGrab();return
  }
  drag={x:e.clientX,y:e.clientY,kind:e.button===2?'zoom':e.shiftKey||e.button===1?'pan':'orbit'}
@@ -1236,7 +1286,7 @@ el.onpointermove=e=>{
  }else{yaw-=dx*.008;pitch=T.MathUtils.clamp(pitch+dy*.008,-1.57079,1.57079)}
  draw()
 }
-el.onlostpointercapture=e=>{if(e.pointerType==='touch')releaseGrab(e);else drag=null}
+el.onlostpointercapture=e=>{if(fingers.has(e.pointerId))releaseGrab(e);else drag=null}
 el.ondblclick=e=>{if(!armed&&!draft){pointer(e);inspect('f',e.shiftKey)}}
 el.onwheel=e=>{e.preventDefault();pointer(e);dolly(-e.deltaY*(e.deltaMode?.04:.0012))}
 mode.onchange=()=>{if(auditMode()&&selector.value){scope.value='alone';filter.value=''}display()};projection.onchange=draw

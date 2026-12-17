@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='c6ddfb96d416a84b'
+ const revision='416fec8e24c546fd'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -704,6 +704,16 @@ list.onclick=()=>{
   const a=document.createElement('a');a.download=isCar?'Vela-II.notes.json':asset.id+'.notes.json'
   a.href=URL.createObjectURL(new Blob([review],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  })
+ if(!snapshot&&state.notes.length){
+  const clear=button('Clear notes',async()=>{
+   const drawings=state.notes.filter(n=>n.drawing).length
+   const pins=state.notes.length-drawings
+   const count=[pins&&pins+' pin'+(pins===1?'':'s'),drawings&&drawings+' drawing'+(drawings===1?'':'s')].filter(Boolean).join(' and ')
+   if(!confirm('Are you sure you want to delete all notes for '+asset.name+'?\n\n'+count+' across all revisions, including resolved items. This cannot be undone.'))return
+   if(await save([]))say('Notes cleared for '+asset.name)
+  })
+  clear.style.color='#ad301d'
+ }
  tray.append(manual)
  if(!state.notes.length)line('Choose + Note to pin a part or draw on the current view.')
  for(const n of state.notes)button((n.done?'✓ ':'')+'#'+n.number+'  '+n.part+'\n'+n.text,()=>edit(n),'row')

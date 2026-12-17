@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='54d1b647953d63b9'
+ const revision='bcd0b7b9e18972df'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -1011,10 +1011,18 @@ function pick(skipGlass=false){
  ray.setFromCamera(ptr,camera)
  return surfaceHit(ray.intersectObjects(visible(),false),skipGlass)
 }
+// Orthographic zoom changes screen scale only. Re-center depth independently
+// so an off-center pinch or a saved view cannot push the model past either clip plane.
+const modelSphere=new T.Box3().setFromObject(nodes[doc.scenes[0].nodes[0]]).getBoundingSphere(new T.Sphere())
+const orthoDepth=Math.max(8,modelSphere.radius*2.5)
+ortho.far=2*orthoDepth+2
+const viewAxis=new T.Vector3()
 function syncView(){
  camera=projection.selectedIndex?persp:ortho
- const d=camera===ortho?8:span/(zoom*Math.tan(21*Math.PI/180))
- camera.position.set(d*Math.sin(yaw)*Math.cos(pitch),d*Math.sin(pitch),d*Math.cos(yaw)*Math.cos(pitch)).add(aim)
+ viewAxis.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+ if(camera===ortho)aim.addScaledVector(viewAxis,modelSphere.center.dot(viewAxis)-aim.dot(viewAxis))
+ const d=camera===ortho?orthoDepth:span/(zoom*Math.tan(21*Math.PI/180))
+ camera.position.copy(aim).addScaledVector(viewAxis,d)
  camera.lookAt(aim);camera.zoom=camera===ortho?zoom:1
  camera.updateProjectionMatrix();camera.updateMatrixWorld()
  // Reserve room for the build panel without changing the saved camera or picking.

@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='1e534d4cb1d0007e'
+ const revision='3f957ec8ce20e8f4'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -321,6 +321,38 @@ const tray=get('tray'),hint=get('hint'),add=get('add'),list=get('list'),pins=get
 const online=isCar&&location.origin==='http://127.0.0.1:47632',key='studio.'+asset.id+'.notes.1'
 const meshes=nodes.filter(o=>o.isMesh),ray=new T.Raycaster()
 const revisionTag=await crypto.subtle.digest('SHA-256',bytes).then(b=>Array.from(new Uint8Array(b).slice(0,8),n=>n.toString(16).padStart(2,'0')).join(''))
+const snapshot=location.hash.match(/^#(?:[\w]+-)?reviewNotes=(.*)$/)
+async function reviewLink(){
+ const raw=JSON.stringify({asset:asset.id,...state})
+ const bytes=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+ if(bytes.length>48000)throw Error('Large review. Use Export JSON instead.')
+ const data=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+ const url=new URL(location.href)
+ url.search=''
+ url.hash=(version?revisions[version]+'-':'')+'reviewNotes='+data
+ return url.href
+}
+async function readReview(data){
+ if(!data||data.length>64000)throw Error()
+ const compressed=Uint8Array.from(atob(data.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+ const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+ let total=0
+ const chunks=[]
+ while(true){
+  const {value,done}=await reader.read()
+  if(done)break
+  total+=value.length
+  if(total>2000000){await reader.cancel();throw Error()}
+  chunks.push(value)
+ }
+ const parsed=JSON.parse(await new Blob(chunks).text(),(key,value)=>key==='__proto__'?undefined:value)
+ const vec=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)
+ if(parsed.asset!==asset.id||!Array.isArray(parsed.notes)||parsed.notes.some(n=>
+  !vec(n.local)||!vec(n.world)||!vec(n.view?.aim)||typeof n.text!=='string'||
+  ![n.view.yaw,n.view.pitch,n.view.zoom].every(Number.isFinite)||
+  (n.model===revisionTag&&!nodes[n.node]?.isMesh)))throw Error()
+ return {revision:parsed.revision,notes:parsed.notes}
+}
 let state={revision:0,notes:[]},armed=false,draft=null,dirty=false,busy=false,timer,down
 // Keyboard animation changes the visible area, not the saved camera framing.
 const viewport=window.visualViewport
@@ -363,6 +395,7 @@ function say(msg,stay=false){clearTimeout(timer);hint.textContent=msg;if(!stay)t
 function button(text,fn,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;tray.append(b);return b}
 function line(text,tag='p'){const a=document.createElement(tag);a.textContent=text;tray.append(a)}
 function arm(on){
+ if(snapshot&&on)return
  armed=on;add.classList.toggle('active',on);add.textContent=on?'Cancel pin':'+ Note'
  el.style.cursor=on?'crosshair':'grab';say(on?'Click a surface · Esc to cancel':'',true)
 }
@@ -398,7 +431,7 @@ function positionPins(){
  }
 }
 async function save(notes){
- if(busy)return
+ if(snapshot||busy)return
  busy=true
  try{
   if(online){
@@ -423,6 +456,13 @@ function edit(n,fresh=false){
  if(n.source)line(n.source+(n.cell?' · row '+(n.cell[0]+1)+' · column '+(n.cell[1]+1):''))
  if(n.view.mode===7)line('Visibility audit · triangle '+n.triangle)
  line(n.model!==revisionTag?'Previous revision · original camera restored':n.parent+' · '+n.world.map(x=>Math.round(x*1000)).join(', ')+' mm')
+ if(snapshot){
+  line(n.text)
+  tray.lastChild.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px'
+  button('All notes',()=>list.click());button('Close',close)
+  tray.scrollTop=0
+  return
+ }
  const field=document.createElement('textarea');field.rows=4;field.maxLength=4000;field.placeholder='What should change here?';field.value=n.text;tray.append(field)
  field.oninput=()=>dirty=true
  const store=()=>{if(!field.value.trim())return field.focus();field.disabled=true
@@ -442,12 +482,24 @@ add.onclick=()=>{const on=!armed;if(close())arm(on)}
 list.onclick=()=>{
  if(!close())return
  tray.style.left='auto';tray.style.right='3vw';tray.hidden=false;tray.replaceChildren()
- line('Review notes','h3')
- line(online?'Saved to Vela-II.notes.json in Studio.':'Saved in this browser. Copy all notes and paste them into chat.')
+ line(snapshot?'Shared review · Read only':'Review notes','h3')
+ line(snapshot?'Select a note to restore its view.':online?'Saved to Vela-II.notes.json in Studio.':'Saved on this device. Anyone with the review link can read a snapshot of all notes on this model.')
  const review=JSON.stringify(state,null,2)
  const manual=document.createElement('textarea')
  manual.readOnly=true;manual.hidden=true;manual.rows=4
  manual.setAttribute('aria-label','Review JSON for manual copying')
+ if(!snapshot&&window.isSecureContext&&location.protocol!=='file:'&&window.CompressionStream){
+  const copy=button('Preparing link…',async()=>{
+   try{await navigator.clipboard.writeText(link);say('Review link copied · Paste into chat')}
+   catch{manual.value=link;manual.hidden=false;manual.focus();manual.select();manual.setSelectionRange(0,link.length)}
+  },'primary')
+  copy.disabled=true
+  let link
+  if(state.notes.length)reviewLink().then(url=>{
+   link=url;copy.textContent='Copy review link';copy.disabled=false
+  }).catch(()=>copy.textContent='Use Export JSON')
+  else copy.textContent='Copy review link'
+ }
  button('Copy notes',async()=>{
   try{
    await navigator.clipboard.writeText(review)
@@ -480,8 +532,12 @@ el.addEventListener('pointerup',e=>{
 })
 window.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.target.tagName!=='TEXTAREA'&&e.key==='n'&&!e.ctrlKey&&!e.metaKey)add.click()})
 try{
- state=online?await (await fetch('/notes')).json():JSON.parse(localStorage.getItem(key))||state
-}catch{say('Notes unavailable. Reload the viewer.',true);add.disabled=list.disabled=true}
+ if(snapshot){
+  add.disabled=true
+  state=await readReview(snapshot[1])
+  setTimeout(()=>list.click(),0)
+ }else state=online?await (await fetch('/notes')).json():JSON.parse(localStorage.getItem(key))||state
+}catch{say(snapshot?'Invalid review link.': 'Notes unavailable. Reload the viewer.',true);add.disabled=list.disabled=true}
 
 
 

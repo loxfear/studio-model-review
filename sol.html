@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='57ebf5732c2ade3d'
+ const revision='1e534d4cb1d0007e'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -1161,10 +1161,16 @@ function updateGrab(){
   const [u,v]=pts.map((q,i)=>({x:q.x-hold.points[i].x,y:q.y-hold.points[i].y}))
   const relative=Math.hypot(u.x-v.x,u.y-v.y)
   const twist=Math.abs(Math.atan2(Math.sin(p.angle-a.angle),Math.cos(p.angle-a.angle)))
-  if(!hold.kind&&Math.max(dx,dy,relative)<4&&twist<.055)return
+  const together=u.y*v.y>0&&Math.min(Math.abs(u.y),Math.abs(v.y))>=1
+  const vertical=grabMode&&dy>dx*.72
+  const tilt=vertical&&together&&dy>=2.5&&relative<dy*1.8+3&&twist<.13
+  if(!hold.kind&&!tilt){
+   if(Math.max(dx,dy,relative)<4&&twist<.055)return
+   // Let the trailing finger catch up before applying a one-sided twist.
+   if(vertical&&Math.min(Math.abs(u.y),Math.abs(v.y))<1&&relative<11&&dy<6)return
+  }
   if(hold.kind!=='tilt'){
-   const together=u.y*v.y>0&&Math.min(Math.abs(u.y),Math.abs(v.y))>=1.5
-   if(grabMode&&!hold.locked&&twist<.055&&together&&dy>=3&&dy>dx*.85&&relative<dy*1.6+4){
+   if(!hold.locked&&tilt){
     if(hold.kind==='pinch'){
      beginGrab();hold.kind='tilt'
      return
@@ -1172,7 +1178,7 @@ function updateGrab(){
     hold.kind='tilt'
    }else{
     hold.kind='pinch'
-    if(relative>32||dx>28||Math.abs(hold.rotation)>.4)hold.locked=true
+    if(relative>24||dx>28)hold.locked=true
    }
   }else if(relative>Math.max(28,dy*1.9)&&twist>.24){
    beginGrab();hold.kind='pinch';hold.locked=true
@@ -1185,7 +1191,7 @@ function updateGrab(){
    hold.rotation+=Math.atan2(Math.sin(delta),Math.cos(delta));hold.angle=p.angle
    // Subtract the dead zone so crossing it never applies a backlog of rotation.
    const turn=Math.sign(hold.rotation)*Math.max(0,Math.abs(hold.rotation)-.025)
-   if(turn)hold.locked=true
+   if(Math.abs(hold.rotation)>.13)hold.locked=true
    // A shallow view foreshortens turns. Keep a direct 1:1 twist overhead.
    // Looking up reverses how world yaw projects onto the screen.
    const direction=hold.pitch<0?-1:1

@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./studio-192.png">
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||'serviceWorker' in navigator&&location.hostname==='localhost'){
- const revision='3f957ec8ce20e8f4'
+ const revision='680d18e9cd5afd76'
  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
   await navigator.serviceWorker.ready
   let checking=false
@@ -304,6 +304,178 @@ for(const [id,y,h] of [['front',.79,.29],['rear',-.82,.28],['side',0,.09],['top'
  document.getElementById(id).onclick=()=>{reveal();yaw=y;pitch=h;const inside=id==='inside';zoom=inside?1.75:1;aim.set(0,inside?.82:.68,inside?.39:0);if(id==='low'){aim.set(1.23,.43,.815);zoom=3.25}if(id==='wheel'){aim.set(1.23,.43,.815);zoom=3.25}if(id==='join'){aim.set(.47,1.16,.59);zoom=3.1}if(id==='driver'){aim.set(.329,.887,.3655);projection.selectedIndex=1;zoom=span/(.48*Math.tan(21*Math.PI/180))}
  if(inside){angles.Doors=66;joint.value='Doors';syncSlider()}draw()}
 }
+// Screen-space strokes stay in the coordinate system of the original render.
+function validDrawing(n){
+ const d=n.drawing
+ return typeof d.image==='string'&&d.image.startsWith('data:image/jpeg;base64,')&&
+  Array.isArray(n.view?.size)&&n.view.size.length===2&&n.view.size.every(v=>Number.isFinite(v)&&v>0)&&
+  Array.isArray(d.strokes)&&d.strokes.every(s=>Number.isFinite(s.width)&&typeof s.color==='string'&&
+   Array.isArray(s.points)&&s.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))
+}
+function captureReview(){
+ const frame=document.createElement('canvas')
+ const scale=Math.min(1,1280/Math.max(el.width,el.height))
+ frame.width=Math.round(el.width*scale);frame.height=Math.round(el.height*scale)
+ renderer.render(scene,camera)
+ const ctx=frame.getContext('2d')
+ ctx.drawImage(el,0,0,frame.width,frame.height)
+ if(densityLayer.style.display==='block')ctx.drawImage(densityLayer,0,0,frame.width,frame.height)
+ return frame.toDataURL('image/jpeg',.84)
+}
+
+function drawReview(original){
+ clearTouches()
+ const n=original?structuredClone(original):{
+  id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(x=>x.number))+1,
+  model:revisionTag,part:'Drawing',view:noteView(),text:'',done:false,
+  drawing:{image:captureReview(),strokes:[]}
+ }
+ const {image,strokes}=n.drawing
+ const [width,height]=n.view.size
+ const dialog=document.createElement('dialog')
+ dialog.id='drawReview'
+ dialog.innerHTML=`<style>
+ #drawReview{margin:0;border:none;padding:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#222e31;color:white;overflow:hidden;font:14px system-ui}
+ #drawReview[open]{display:flex;flex-direction:column}
+ #drawReview .bar{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:9px}
+ #drawReview .top{padding-top:max(9px,env(safe-area-inset-top));justify-content:space-between}
+ #drawReview .bottom{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+ #drawReview button{font:600 13px system-ui;background:#39484c;color:white;border:0;border-radius:12px;min-height:38px;padding:8px 11px}
+ #drawReview button:disabled{opacity:.42}
+ #drawReview .save,#drawReview button[aria-pressed=true]{background:#ffd085;color:#172125}
+ #drawReview input[type=color]{width:39px;height:36px;border:none;border-radius:8px;padding:3px;background:white}
+ #drawReview input[type=range]{width:72px;accent-color:#ffd085}
+ #drawReview textarea{box-sizing:border-box;font:16px system-ui;border:0;border-radius:10px;padding:9px;margin:0 10px 8px;resize:none}
+ #drawReview .sheet{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:crosshair}
+ #drawReview canvas{position:absolute;inset:auto;touch-action:none}
+ #drawReview b{font:600 15px system-ui;letter-spacing:0}
+ #drawReview small{letter-spacing:0;padding:4px 10px;text-align:center;color:#dae6e7;white-space:pre-wrap;overflow:auto;max-height:18vh}
+ </style>
+ <div class="bar top"><button class="exit">Close</button><b></b><button class="save">Save</button></div>
+ <div class="sheet"><canvas></canvas></div>
+ <small role="status"></small>
+ <div class="bar tools"><input type="color" aria-label="Ink color" value="#f53535">
+ <input type="range" min="1" max="14" value="4" aria-label="Brush width">
+ <button class="erase" aria-pressed="false">Eraser</button><button class="undo">Undo</button><button class="redo">Redo</button></div>
+ <textarea rows="2" maxlength="4000" placeholder="Optional feedback" aria-label="Drawing feedback"></textarea>
+ <div class="bar bottom"><button class="fit">Fit</button><button class="png">Export PNG</button><button class="resolve"></button><button class="delete">Delete</button></div>`
+ document.body.append(dialog)
+ const $=sel=>dialog.querySelector(sel)
+ const sheet=$('.sheet'),canvas=$('canvas'),ctx=canvas.getContext('2d'),msg=$('small')
+ const field=$('textarea'),undo=$('.undo'),redo=$('.redo'),erase=$('.erase')
+ const base=new Image(),ink=document.createElement('canvas'),pen=ink.getContext('2d')
+ const history=[],contacts=new Map()
+ let frame=0,active=null,pinch=null,scale=1,tx=0,ty=0,erasing=false,changed=false
+ $('b').textContent='Drawing #'+n.number
+ msg.textContent=snapshot?n.text||'Read only':'Draw with one finger · Pan and zoom with two'
+ field.value=n.text
+ field.oninput=()=>changed=true
+ for(const sel of ['.save','.tools','textarea'])if(snapshot)$(sel).style.display='none'
+ for(const sel of ['.resolve','.delete'])if(snapshot||!original)$(sel).style.display='none'
+ function place(){
+  const s=Math.min(sheet.clientWidth/width,sheet.clientHeight/height)*scale
+  const w=width*s,h=height*s
+  tx=T.MathUtils.clamp(tx,-w/2,w/2);ty=T.MathUtils.clamp(ty,-h/2,h/2)
+  Object.assign(canvas.style,{width:w+'px',height:h+'px',left:((sheet.clientWidth-w)/2+tx)+'px',top:((sheet.clientHeight-h)/2+ty)+'px'})
+ }
+ function paint(){
+  pen.clearRect(0,0,width,height)
+  for(const stroke of strokes){
+   pen.globalCompositeOperation=stroke.erase?'destination-out':'source-over'
+   pen.strokeStyle=stroke.color;pen.lineWidth=stroke.width;pen.lineCap=pen.lineJoin='round'
+   pen.beginPath()
+   for(const [x,y] of stroke.points)pen.lineTo(x,y)
+   if(stroke.points.length===1)pen.lineTo(stroke.points[0][0]+.01,stroke.points[0][1])
+   pen.stroke()
+  }
+  ctx.drawImage(base,0,0,canvas.width,canvas.height);ctx.drawImage(ink,0,0)
+  undo.disabled=!strokes.length;redo.disabled=!history.length
+  $('.save').disabled=!strokes.length||busy
+ }
+ base.onload=()=>{
+  canvas.width=ink.width=base.width;canvas.height=ink.height=base.height
+  pen.scale(base.width/width,base.height/height);paint();place()
+ }
+ base.onerror=()=>{msg.textContent='Could not load this drawing.'}
+ base.src=image
+ function point(e){
+  const r=canvas.getBoundingClientRect()
+  return [Math.round((e.clientX-r.left)*width/r.width*10)/10,Math.round((e.clientY-r.top)*height/r.height*10)/10]
+ }
+ function pairInfo(){
+  const [a,b]=contacts.values(),r=sheet.getBoundingClientRect()
+  return {x:(a.clientX+b.clientX-r.left-r.right)/2,y:(a.clientY+b.clientY-r.top-r.bottom)/2,d:Math.max(4,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
+ }
+ sheet.onpointerdown=e=>{
+  if(!base.naturalWidth||busy)return
+  sheet.setPointerCapture(e.pointerId);contacts.set(e.pointerId,e)
+  if(contacts.size===2){
+   if(active&&active.points.length<4)strokes.pop()
+   else if(active){changed=true;history.length=0}
+   active=null;pinch=pairInfo();paint();return
+  }
+  if(contacts.size!==1||snapshot||e.target!==canvas)return
+  active={color:$('input[type=color]').value,width:+$('input[type=range]').value*(erasing?4:1),erase:erasing,points:[point(e)]}
+  strokes.push(active);paint()
+ }
+ sheet.onpointermove=e=>{
+  if(!contacts.has(e.pointerId))return
+  contacts.set(e.pointerId,e)
+  if(contacts.size===2&&pinch){
+   const next=pairInfo(),s=T.MathUtils.clamp(scale*next.d/pinch.d,1,8)
+   tx=next.x+(tx-pinch.x)*s/scale;ty=next.y+(ty-pinch.y)*s/scale
+   scale=s;pinch=next;place()
+  }else if(active){
+   const p=point(e),last=active.points.at(-1)
+   if(Math.hypot(p[0]-last[0],p[1]-last[1])<.6)return
+   active.points.push(p)
+   if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})
+  }
+ }
+ sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
+  if(!contacts.delete(e.pointerId))return
+  if(active){changed=true;history.length=0;active=null;paint()}
+  pinch=contacts.size===2?pairInfo():null
+ }
+ erase.onclick=()=>{erasing=!erasing;erase.setAttribute('aria-pressed',String(erasing))}
+ undo.onclick=()=>{history.push(strokes.pop());changed=true;paint()}
+ redo.onclick=()=>{strokes.push(history.pop());changed=true;paint()}
+ $('.fit').onclick=()=>{scale=1;tx=ty=0;place()}
+ $('.png').onclick=()=>{
+  const link=document.createElement('a')
+  link.download=asset.id+'-review-'+n.number+'.png';link.href=canvas.toDataURL();link.click()
+ }
+ function dismiss(){
+  if(!busy&&(!changed||confirm('Discard drawing changes?')))dialog.close()
+ }
+ dialog.oncancel=e=>{e.preventDefault();dismiss()}
+ dialog.onkeydown=e=>e.stopPropagation()
+ $('.exit').onclick=dismiss
+ async function commit(remove=false){
+  if(busy)return
+  n.text=field.value.trim()
+  const next=state.notes.filter(x=>x.id!==n.id)
+  if(!remove)next.push(n)
+  if(await save(next.sort((a,b)=>a.number-b.number)))dialog.close()
+  else {n.done=original?.done||false;msg.textContent=hint.textContent}
+ }
+ $('.save').onclick=()=>commit()
+ $('.resolve').textContent=n.done?'Reopen':'Resolve'
+ $('.resolve').onclick=()=>{n.done=!n.done;commit()}
+ $('.delete').onclick=()=>{if(confirm('Delete drawing?'))commit(true)}
+ const observer=new ResizeObserver(place)
+ observer.observe(sheet)
+ const fitKeyboard=()=>{
+  dialog.style.height=(window.visualViewport?.height||innerHeight)+'px'
+  dialog.style.top=(window.visualViewport?.offsetTop||0)+'px'
+ }
+ window.visualViewport?.addEventListener('resize',fitKeyboard)
+ dialog.onclose=()=>{cancelAnimationFrame(frame);observer.disconnect();window.visualViewport?.removeEventListener('resize',fitKeyboard);dialog.remove()}
+ undo.disabled=redo.disabled=true
+ $('.save').disabled=true
+ dialog.showModal();fitKeyboard()
+}
+
 const get=id=>document.getElementById(id)
 const tray=get('tray'),hint=get('hint'),add=get('add'),list=get('list'),pins=get('pins')
 const online=isCar&&location.origin==='http://127.0.0.1:47632',key='studio.'+asset.id+'.notes.1'
@@ -336,9 +508,8 @@ async function readReview(data){
  const parsed=JSON.parse(await new Blob(chunks).text(),(key,value)=>key==='__proto__'?undefined:value)
  const vec=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)
  if(parsed.asset!==asset.id||!Array.isArray(parsed.notes)||parsed.notes.some(n=>
-  !vec(n.local)||!vec(n.world)||!vec(n.view?.aim)||typeof n.text!=='string'||
-  ![n.view.yaw,n.view.pitch,n.view.zoom].every(Number.isFinite)||
-  (n.model===revisionTag&&!nodes[n.node]?.isMesh)))throw Error()
+  (n.drawing?!validDrawing(n):(!vec(n.local)||!vec(n.world)||n.model===revisionTag&&!nodes[n.node]?.isMesh))||!vec(n.view?.aim)||typeof n.text!=='string'||
+  ![n.view.yaw,n.view.pitch,n.view.zoom].every(Number.isFinite)))throw Error()
  return {revision:parsed.revision,notes:parsed.notes}
 }
 let state={revision:0,notes:[]},armed=false,draft=null,dirty=false,busy=false,timer,down
@@ -382,6 +553,7 @@ viewport?.addEventListener('scroll',placeEditor)
 function say(msg,stay=false){clearTimeout(timer);hint.textContent=msg;if(!stay)timer=setTimeout(()=>hint.textContent='',2600)}
 function button(text,fn,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;tray.append(b);return b}
 function line(text,tag='p'){const a=document.createElement(tag);a.textContent=text;tray.append(a)}
+function noteView(){return {assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,finding,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]}}
 function arm(on){
  if(snapshot&&on)return
  armed=on;add.classList.toggle('active',on);add.textContent=on?'Cancel pin':'+ Note'
@@ -399,7 +571,7 @@ function refresh(){
  const entries=state.notes.filter(n=>!n.done&&n.id!==draft?.id)
  if(draft)entries.push(draft)
  for(const n of entries){
-  if(n.model!==revisionTag)continue
+  if(n.drawing||n.model!==revisionTag)continue
   const p=document.createElement('button');p.className='pin';p.textContent=n.number;p.title=n.part+' · '+n.text
   p.onclick=()=>{if(n!==draft&&close())edit(n)}
   p.note=n;pins.append(p)
@@ -430,9 +602,15 @@ async function save(notes){
    const next={revision:state.revision+1,notes};localStorage.setItem(key,JSON.stringify(next));state=next
   }
   busy=false;dirty=false;close();say(online?'Saved to project':'Saved in browser · Export from Notes to share')
- }catch(e){say(e.message,true)}finally{busy=false}
+  return true
+ }catch(e){say(e.name==='QuotaExceededError'?'Storage full. Export before closing.':e.message,true)}finally{busy=false}
 }
 function edit(n,fresh=false){
+ if(n.drawing){
+  if(!close())return
+  if(n.model===revisionTag)restoreView(n.view)
+  return drawReview(n)
+ }
  arm(false);tray.hidden=false;tray.replaceChildren();draft=n
  if(!fresh){
   restoreView(n.model===revisionTag?n.view:{...n.view,hidden:[]})
@@ -466,7 +644,15 @@ function edit(n,fresh=false){
  tray.scrollTop=0
  field.focus({preventScroll:true})
 }
-add.onclick=()=>{const on=!armed;if(close())arm(on)}
+add.onclick=()=>{
+ const wasArmed=armed
+ if(!close()||wasArmed||snapshot)return
+ tray.hidden=false;tray.replaceChildren();tray.style.left='auto';tray.style.right='3vw'
+ line('Add review note','h3')
+ button('Pin on model',()=>{close();arm(true)},'primary')
+ button('Draw on view',()=>{close();drawReview()},'primary')
+ button('Cancel',close)
+}
 list.onclick=()=>{
  if(!close())return
  tray.style.left='auto';tray.style.right='3vw';tray.hidden=false;tray.replaceChildren()
@@ -505,7 +691,7 @@ list.onclick=()=>{
  })
  button('Close',close)
  tray.append(manual)
- if(!state.notes.length)line('Choose + Note, then click the part you want to change.')
+ if(!state.notes.length)line('Choose + Note to pin a part or draw on the current view.')
  for(const n of state.notes)button((n.done?'✓ ':'')+'#'+n.number+'  '+n.part+'\n'+n.text,()=>edit(n),'row')
 }
 el.addEventListener('pointerdown',e=>{down=e.isPrimary?[e.clientX,e.clientY]:null})
@@ -516,9 +702,9 @@ el.addEventListener('pointerup',e=>{
  const h=surfaceHit(ray.intersectObjects(visible(),false),e.shiftKey)
  if(!h)return say(auditMode()?'Click a highlighted triangle':'Choose a point on the model',true)
  const o=h.object
- edit({id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(n=>n.number))+1,model:revisionTag,node:nodes.indexOf(o),part:o.name,parent:o.parent.name,triangle:h.faceIndex,source:o.userData.source,cell:o.userData.source&&o.userData.grid?[Math.floor(h.faceIndex/(2*o.userData.grid[1])),Math.floor(h.faceIndex/2)%o.userData.grid[1]]:undefined,local:o.worldToLocal(h.point.clone()).toArray(),world:h.point.toArray(),cursor:[x,y],view:{assembly:selector.value,fitted,bodyView:context.value,scope:scope.value,pose:pose.value,auditPart:filter.value,finding,mode:mode.selectedIndex,projection:projection.selectedIndex,hidden:nodes.flatMap((m,i)=>m.visible?[]:[i]),yaw,pitch,zoom,aim:aim.toArray(),doors:angles.Doors,angles:{...angles},joint:joint.value,size:[innerWidth,innerHeight]},text:'',done:false},true)
+ edit({id:crypto.randomUUID(),number:Math.max(0,...state.notes.map(n=>n.number))+1,model:revisionTag,node:nodes.indexOf(o),part:o.name,parent:o.parent.name,triangle:h.faceIndex,source:o.userData.source,cell:o.userData.source&&o.userData.grid?[Math.floor(h.faceIndex/(2*o.userData.grid[1])),Math.floor(h.faceIndex/2)%o.userData.grid[1]]:undefined,local:o.worldToLocal(h.point.clone()).toArray(),world:h.point.toArray(),cursor:[x,y],view:noteView(),text:'',done:false},true)
 })
-window.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.target.tagName!=='TEXTAREA'&&e.key==='n'&&!e.ctrlKey&&!e.metaKey)add.click()})
+window.addEventListener('keydown',e=>{if(get('drawReview'))return;if(e.key==='Escape')close();if(e.target.tagName!=='TEXTAREA'&&e.key==='n'&&!e.ctrlKey&&!e.metaKey)add.click()})
 try{
  if(snapshot){
   add.disabled=true
